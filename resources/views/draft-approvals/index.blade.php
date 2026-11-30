@@ -39,6 +39,16 @@
     .dap-count { min-width: 20px; padding: 0 6px; border-radius: 10px; font-size: 11px; line-height: 18px; text-align: center; background: rgba(239, 68, 68, .9); color: #fff; }
     .dap-count.is-zero { display: none; }
 
+    .dap-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .dap-chip { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border: 1px solid var(--fk-list-border); border-radius: 20px; background: var(--fk-list-panel); color: var(--fk-list-muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+    .dap-chip .dap-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .dap-chip b { min-width: 22px; padding: 0 7px; border-radius: 10px; background: var(--fk-list-control); color: var(--fk-list-heading); font-size: 12px; line-height: 20px; text-align: center; }
+    .dap-chip.is-active { border-color: var(--fk-list-accent); color: var(--fk-list-heading); box-shadow: 0 0 0 1px var(--fk-list-accent) inset; }
+    .dap-chip[data-status="pending"] .dap-dot { color: #f59e0b; }
+    .dap-chip[data-status="changes"] .dap-dot { color: #38bdf8; }
+    .dap-chip[data-status="approved"] .dap-dot { color: #10b981; }
+    .dap-chip[data-status="rejected"] .dap-dot { color: #ef4444; }
+
     .dap-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 
     .dap-field label {
@@ -171,22 +181,20 @@
         </button>
       </div>
       <div class="dap-filters">
-        <div class="dap-field">
-          <label for="dapStatus">Status</label>
-          <select class="form-control" id="dapStatus">
-            <option value="pending" selected>Pending approval</option>
-            <option value="changes">Feedback sent (waiting for agent)</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-            <option value="all">All</option>
-          </select>
-        </div>
         <div class="dap-field dap-search">
           <label for="dapSearch">Search</label>
           <span class="material-icons">search</span>
           <input type="search" class="form-control" id="dapSearch" placeholder="Lead, Lead ID, agent or text" autocomplete="off">
         </div>
       </div>
+    </div>
+
+    <div class="dap-chips" id="dapChips">
+      <button type="button" class="dap-chip" data-status="all">All <b data-count="all">0</b></button>
+      <button type="button" class="dap-chip is-active" data-status="pending"><span class="dap-dot"></span>Pending approval <b data-count="pending">0</b></button>
+      <button type="button" class="dap-chip" data-status="changes" title="Waiting for the agent to fix the draft"><span class="dap-dot"></span>Feedback sent <b data-count="changes">0</b></button>
+      <button type="button" class="dap-chip" data-status="approved"><span class="dap-dot"></span>Approved <b data-count="approved">0</b></button>
+      <button type="button" class="dap-chip" data-status="rejected"><span class="dap-dot"></span>Rejected <b data-count="rejected">0</b></button>
     </div>
 
     <div class="card fk-listing-card dap-table-card" data-fk-listing-ready="1">
@@ -293,6 +301,7 @@
     }
 
     var dapType = 'email';
+    var dapStatus = 'pending';
     var dapRows = {};
     var dapCurrent = null;
 
@@ -310,11 +319,13 @@
           method: 'POST',
           data: function(d) {
             d.type = dapType;
-            d.status = $('#dapStatus').val();
+            d.status = dapStatus;
             d.search_text = $('#dapSearch').val();
           },
           dataSrc: function(json) {
             $('#dapRecordCount').text((json.recordsFiltered || 0) + ' records');
+            var counts = json.status_counts || {};
+            $('#dapChips [data-count]').each(function() { $(this).text(counts[$(this).data('count')] || 0); });
             dapRows = {};
             (json.data || []).forEach(function(row) { dapRows[row.id] = row; });
             return json.data;
@@ -392,7 +403,12 @@
         table.draw();
       });
 
-      $('#dapStatus').on('change', function() { table.draw(); });
+      $('#dapChips').on('click', '.dap-chip', function() {
+        $('.dap-chip').removeClass('is-active');
+        $(this).addClass('is-active');
+        dapStatus = String($(this).data('status'));
+        table.draw();
+      });
       var searchTimer;
       $('#dapSearch').on('input', function() {
         clearTimeout(searchTimer);

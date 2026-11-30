@@ -41,9 +41,8 @@ class DraftApprovalController extends Controller
             ->where('type', $type);
 
         // pending | changes (feedback sent, waiting for the agent) | approved | rejected | all
-        $query->draftStatus($request->input('status', 'pending'));
-
-        $recordsTotal = (clone $query)->count();
+        $status = $request->input('status', 'pending');
+        $recordsTotal = (clone $query)->draftStatus($status)->count();
 
         $search = trim((string) $request->input('search_text', ''));
         if ($search !== '') {
@@ -55,7 +54,12 @@ class DraftApprovalController extends Controller
             });
         }
 
-        $recordsFiltered = (clone $query)->count();
+        // Counts on the status chips (this tab + search, every status).
+        $statusCounts = collect(['all', 'pending', 'changes', 'approved', 'rejected'])
+            ->mapWithKeys(fn ($key) => [$key => (clone $query)->draftStatus($key)->count()]);
+
+        $query->draftStatus($status);
+        $recordsFiltered = $statusCounts[$status] ?? (clone $query)->count();
         $start = max(0, (int) $request->input('start', 0));
         $length = min(100, max(1, (int) $request->input('length', 10)));
 
@@ -95,6 +99,7 @@ class DraftApprovalController extends Controller
             'draw' => (int) $request->input('draw', 0),
             'recordsTotal' => $recordsTotal,
             'recordsFiltered' => $recordsFiltered,
+            'status_counts' => $statusCounts,
             'data' => $data,
         ]);
     }
