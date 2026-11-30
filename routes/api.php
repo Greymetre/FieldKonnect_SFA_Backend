@@ -477,6 +477,7 @@ Route::group(['middleware' => ['auth:users,customers']], function () {
     Route::get('getLeadTasks', [LeadController::class, 'getLeadTasks']);
     Route::get('getOtherTasks', [LeadController::class, 'getOtherTasks']);
     Route::post('changeTaskStatus', [LeadController::class, 'change_task_status']);
+    Route::post('closeTask', [LeadController::class, 'close_task']);
     Route::post('changeOtherTaskStatus', [LeadController::class, 'change_other_task_status']);
     Route::get('getAllLeadNotifications', [LeadController::class, 'getAllLeadNotifications']);
     Route::post('readNotification', [LeadController::class, 'readNotification']);

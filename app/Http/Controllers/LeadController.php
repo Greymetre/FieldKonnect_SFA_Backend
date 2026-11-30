@@ -837,7 +837,7 @@ class LeadController extends Controller
             ->where('id', '!=', Auth::id())
             ->orderBy('name')
             ->get(['id', 'name']);
-        $lead_tasks = LeadTask::with(['assignUser:id,name', 'createdby:id,name'])->where(['lead_id' => $lead->id])->get();
+        $lead_tasks = LeadTask::with(['assignUser:id,name', 'createdby:id,name', 'stoppedBy:id,name'])->where(['lead_id' => $lead->id])->get();
         // The assignee opened this lead: their tasks count as seen.
         $lead_tasks->each(fn ($task) => $task->markSeenBy(Auth::id()));
         $lead_opportunities = LeadOpportunity::where(['lead_id' => $lead->id])->get();

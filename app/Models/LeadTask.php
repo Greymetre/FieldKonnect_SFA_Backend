@@ -27,12 +27,18 @@ class LeadTask extends Model
         'remark',
         'kind',
         'parent_task_id',
+        'root_task_id',
+        'follow_up_no',
+        'follow_ups_stopped_at',
+        'follow_ups_stopped_by',
     ];
 
     protected $casts = [
         'seen_at' => 'datetime',
         'opened_at' => 'datetime',
         'completed_at' => 'datetime',
+        'follow_ups_stopped_at' => 'datetime',
+        'follow_up_no' => 'integer',
     ];
 
     /** What the task is for (null = manual task). */
@@ -40,9 +46,11 @@ class LeadTask extends Model
     public const KIND_CALL_BACK = 'call_back';
     public const KIND_FOLLOW_UP = 'follow_up';
 
-    /** Completing one of these creates a follow-up task this many days later. */
-    public const FOLLOW_UP_KINDS = [self::KIND_SEND_DETAILS];
+    /** Completing any lead task creates a follow-up task this many days later. */
     public const FOLLOW_UP_AFTER_DAYS = 3;
+
+    /** Permission to close a task for good (no more follow-ups). */
+    public const CLOSE_PERMISSION = 'lead_task_close';
 
     protected static function booted(): void
     {
@@ -59,26 +67,66 @@ class LeadTask extends Model
         return $this->kind === self::KIND_FOLLOW_UP;
     }
 
+    /** May this user close a task so that no more follow-ups are created? */
+    public static function canClose(?User $user): bool
+    {
+        return $user && ($user->hasRole('superadmin') || $user->can(self::CLOSE_PERMISSION));
+    }
+
+    /** The first task of this follow-up chain (the task itself if it is the first). */
+    public function chainRoot(): self
+    {
+        if (! $this->root_task_id) {
+            return $this;
+        }
+
+        return $this->relationLoaded('rootTask') && $this->rootTask
+            ? $this->rootTask
+            : (static::find($this->root_task_id) ?? $this);
+    }
+
+    /** The chain was closed: completing its tasks no longer creates follow-ups. */
+    public function followUpsStopped(): bool
+    {
+        return (bool) $this->chainRoot()->follow_ups_stopped_at;
+    }
+
     /**
-     * Details were shared (WhatsApp / Email / LinkedIn): give the same agent a
-     * task to follow up with the contact FOLLOW_UP_AFTER_DAYS days later.
+     * The task was completed: give the lead's assigned user a task to follow
+     * up FOLLOW_UP_AFTER_DAYS days later. Completing that follow-up creates the
+     * next one, and so on, until someone with CLOSE_PERMISSION closes the task.
      * Only once per task, even if it is re-opened and completed again.
      */
     public function createFollowUp(): ?self
     {
-        if (! in_array($this->kind, self::FOLLOW_UP_KINDS, true) || ! $this->lead_id || ! $this->assigned_to
+        if (! $this->lead_id || ! $this->assigned_to
             || static::where('parent_task_id', $this->id)->exists()) {
             return null;
         }
+        // Fresh from the database: the chain may have just been closed.
+        $root = $this->root_task_id ? (static::find($this->root_task_id) ?? $this) : $this->fresh();
+        if (! $root || $root->follow_ups_stopped_at) {
+            return null;
+        }
 
+        // Follow-ups go to the user the lead is assigned to (the task may have
+        // been for someone else); if the lead has no owner, to the task's assignee.
+        $assignee = (int) (Lead::whereKey($this->lead_id)->value('assign_to') ?: $this->assigned_to);
+
+        $number = (int) $this->follow_up_no + 1;
         $due = now()->addDays(self::FOLLOW_UP_AFTER_DAYS);
-        $description = preg_match('/^Send details on (.+?) to (.+)$/i', (string) $this->description, $match)
-            ? 'Follow up with '.$match[2].' on the details sent on '.$match[1]
-            : 'Follow up: '.\Illuminate\Support\Str::limit(strip_tags((string) $this->description), 200);
+        $rootText = trim(strip_tags((string) $root->description));
+        if (preg_match('/^Send details on (.+?) to (.+)$/i', $rootText, $match)) {
+            $description = 'Follow up with '.$match[2].' on the details sent on '.$match[1];
+        } elseif ($root->isFollowUp() || stripos($rootText, 'Follow up') === 0) {
+            $description = $rootText;
+        } else {
+            $description = 'Follow up: '.\Illuminate\Support\Str::limit($rootText, 200);
+        }
 
         $followUp = static::create([
             'lead_id' => $this->lead_id,
-            'assigned_to' => $this->assigned_to,
+            'assigned_to' => $assignee,
             'created_by' => $this->created_by ?: $this->assigned_to,
             'description' => $description,
             'date' => $due->toDateString(),
@@ -87,25 +135,77 @@ class LeadTask extends Model
             'status' => 'pending',
             'kind' => self::KIND_FOLLOW_UP,
             'parent_task_id' => $this->id,
+            'root_task_id' => $root->id,
+            'follow_up_no' => $number,
         ]);
 
         LeadLog::create([
             'lead_id' => $this->lead_id,
-            'message' => 'Follow-up task created for '.$due->format('d M Y').': '.$description,
+            'message' => 'Follow-up #'.$number.' created for '.$due->format('d M Y').': '.$description,
             'created_by' => $this->assigned_to,
         ]);
 
-        $msg = '🔁 '.$description.' — follow-up due on '.$due->format('d M').'.';
-        SendPushNotification($this->assigned_to, $msg, 'task');
-        StoreLeadNotification($followUp->id, 'Follow-up Task', $msg, $this->assigned_to, 'task');
+        $msg = '🔁 Follow-up #'.$number.': '.$description.' — due on '.$due->format('d M').'.';
+        SendPushNotification($assignee, $msg, 'task');
+        StoreLeadNotification($followUp->id, 'Follow-up Task', $msg, $assignee, 'task');
 
         return $followUp;
+    }
+
+    /**
+     * Close the whole chain: mark every open task in it completed and stop
+     * creating follow-ups. Works from the first task or any follow-up.
+     */
+    public function closeChain(User $by, ?string $remark = null): int
+    {
+        $remark = trim((string) $remark) ?: 'Closed by '.$by->name.' — no more follow-ups';
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($by, $remark) {
+            $root = $this->root_task_id ? (static::find($this->root_task_id) ?? $this) : $this;
+            if (! $root->follow_ups_stopped_at) {
+                $root->update(['follow_ups_stopped_at' => now(), 'follow_ups_stopped_by' => $by->id]);
+            }
+
+            $open = static::where(fn ($q) => $q->whereKey($root->id)->orWhere('root_task_id', $root->id))
+                ->where('status', '!=', 'completed')->get();
+            foreach ($open as $task) {
+                $task->applyStatus('completed', $remark, $by);
+            }
+
+            if ($root->lead_id) {
+                LeadLog::create([
+                    'lead_id' => $root->lead_id,
+                    'message' => 'Task "'.\Illuminate\Support\Str::limit(strip_tags((string) $root->description), 60).'" closed by '
+                        .$by->name.' — no more follow-ups'.($open->count() ? ' ('.$open->count().' open task(s) completed)' : ''),
+                    'created_by' => $by->id,
+                ]);
+            }
+
+            return $open->count();
+        });
     }
 
     /** The task this follow-up was created from. */
     public function parentTask()
     {
         return $this->belongsTo(self::class, 'parent_task_id');
+    }
+
+    /** The first task of the chain. */
+    public function rootTask()
+    {
+        return $this->belongsTo(self::class, 'root_task_id');
+    }
+
+    /** All follow-ups of this (first) task, in order. */
+    public function followUps()
+    {
+        return $this->hasMany(self::class, 'root_task_id')->orderBy('follow_up_no');
+    }
+
+    public function stoppedBy()
+    {
+        return $this->belongsTo(User::class, 'follow_ups_stopped_by');
     }
 
     public const STATUS_LABELS = [

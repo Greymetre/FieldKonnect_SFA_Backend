@@ -1855,6 +1855,14 @@
         .lead-detail-page .task-remark i { font-size: 14px; color: var(--fk-list-muted); }
         .lead-detail-page .task-actions { flex: 0 0 auto; display: flex; gap: 6px; }
         .lead-detail-page .task-actions .contact-icon-btn { width: 30px; height: 30px; padding: 0; }
+        .lead-detail-page .task-followup-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 20px; background: rgba(244, 114, 182, .14); color: #f472b6; font-size: 11px; font-weight: 600; }
+        .lead-detail-page .task-followup-chip i { font-size: 13px; }
+        .lead-detail-page li.task-chain { list-style: none; padding: 0 0 0 18px; margin: -6px 0 6px 10px; border-left: 2px dashed rgba(244, 114, 182, .35); border-bottom: 0; }
+        .lead-detail-page li.task-chain li.task-item { padding-top: 10px; padding-bottom: 10px; }
+        .lead-detail-page .task-chain-info { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; font-size: 12px; color: var(--fk-list-muted); }
+        .lead-detail-page .task-chain-info span { display: inline-flex; align-items: center; gap: 4px; }
+        .lead-detail-page .task-chain-info i { font-size: 14px; }
+        .lead-detail-page .task-chain-info .is-closed { color: #f87171; }
         .lead-detail-page .draft-approver-row { margin-top: 10px; }
         .lead-detail-page .draft-approver-row label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--fk-list-muted); }
         .lead-detail-page .draft-approver-row .draft-approver {
@@ -2384,11 +2392,7 @@ action="{{ route('lead-tasks.store') }}" class="form-horizontal taskform" id="fr
 @if($lead_tasks->isEmpty())
 <p class="lead-empty">No tasks yet.</p>
 @endif
-<ul class="list-group list-group-flush list-task contact-list lead-task-list">
-    @foreach($lead_tasks as $lead_task)
-    @include('leads.partials.task-item')
-    @endforeach
-</ul>
+@include('leads.partials.task-tree')
 </div>
 <!--  -->
 </div>
@@ -3089,11 +3093,7 @@ action="{{ route('lead-opportunities.store') }}" class="form-horizontal taskform
         @if($lead_tasks->isEmpty())
         <p class="lead-empty">No tasks yet.</p>
         @endif
-        <ul class="list-group list-group-flush list-task contact-list lead-task-list">
-            @foreach($lead_tasks as $lead_task)
-            @include('leads.partials.task-item')
-            @endforeach
-        </ul>
+        @include('leads.partials.task-tree')
     </div>
 </div>
 </div>

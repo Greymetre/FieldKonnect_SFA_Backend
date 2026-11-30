@@ -89,7 +89,7 @@ class LeadTasksController extends Controller
 
     public function getLeadTasks(Request $request)
     {
-        $lead_tasks = $this->visibleTasks($request->input('scope'))->with(['lead:id,company_name,external_lead_id', 'assignUser:id,name', 'parentTask:id,description,completed_at']);
+        $lead_tasks = $this->visibleTasks($request->input('scope'))->with(['lead:id,company_name,external_lead_id', 'assignUser:id,name', 'rootTask:id,description,status,completed_at,follow_ups_stopped_at']);
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -142,8 +142,12 @@ class LeadTasksController extends Controller
                 return $due->lt($today) ? $due->diffInDays($today) : 0;
             })
             ->addColumn('is_follow_up', fn ($task) => $task->isFollowUp())
-            ->addColumn('parent_title', fn ($task) => $task->parentTask ? trim(html_entity_decode(strip_tags((string) $task->parentTask->description))) : null)
-            ->addColumn('parent_done', fn ($task) => $task->parentTask?->completed_at?->format('d M Y'))
+            ->addColumn('follow_up_no', fn ($task) => (int) $task->follow_up_no)
+            ->addColumn('parent_title', fn ($task) => $task->rootTask ? trim(html_entity_decode(strip_tags((string) $task->rootTask->description))) : null)
+            ->addColumn('parent_done', fn ($task) => $task->rootTask?->completed_at?->format('d M Y'))
+            // Closed for good: no more follow-ups (stored on the chain's first task).
+            ->addColumn('follow_ups_stopped', fn ($task) => (bool) ($task->root_task_id ? $task->rootTask?->follow_ups_stopped_at : $task->follow_ups_stopped_at))
+            ->with('can_close', LeadTask::canClose(auth()->user()))
             ->addColumn('seen', fn ($task) => $task->seen_at?->format('d M, h:i A'))
             ->addColumn('opened', fn ($task) => $task->opened_at?->format('d M, h:i A') ?? ($task->open_date ? date('d M', strtotime($task->open_date)) : null))
             ->addColumn('completed', fn ($task) => $task->completed_at?->format('d M, h:i A') ?? ($task->status === 'completed' && $task->close_date ? date('d M', strtotime($task->close_date)) : null))
@@ -349,5 +353,25 @@ class LeadTasksController extends Controller
         $request->session()->flash('message_success', __('Lead Task status changed successfully.'));
 
         return response()->json(['status' => 'success']);
+    }
+
+    /**
+     * Close a task for good (superadmin / lead_task_close): completes every
+     * open task of its follow-up chain and stops new follow-ups.
+     */
+    public function close(Request $request, LeadTask $leadTask)
+    {
+        abort_unless(LeadTask::canClose(Auth::user()), Response::HTTP_FORBIDDEN, '403 Forbidden');
+        $request->validate(['remark' => 'nullable|string|max:255']);
+
+        $completed = $leadTask->closeChain(Auth::user(), $request->remark);
+        $message = 'Task closed — no more follow-ups will be created'.($completed ? ' ('.$completed.' open task(s) completed).' : '.');
+
+        if ($request->expectsJson()) {
+            return response()->json(['status' => 'success', 'message' => $message]);
+        }
+        $request->session()->flash('message_success', $message);
+
+        return redirect()->back();
     }
 }

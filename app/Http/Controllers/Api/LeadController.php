@@ -1311,6 +1311,32 @@ class LeadController extends Controller
         }
     }
 
+    /**
+     * Close a task for good (superadmin / lead_task_close): completes every
+     * open task of its follow-up chain and stops new follow-ups.
+     */
+    public function close_task(Request $request)
+    {
+        $validate = validator($request->all(), [
+            'task_id' => 'required|exists:lead_tasks,id',
+            'remark' => 'nullable|string|max:255',
+        ]);
+        if ($validate->fails()) {
+            return response()->json(['status' => 'error', 'message' => $validate->errors()], 400);
+        }
+        if (! LeadTask::canClose($request->user())) {
+            return response()->json(['status' => 'error', 'message' => 'You are not allowed to close tasks.'], 403);
+        }
+
+        $completed = LeadTask::find($request->task_id)->closeChain($request->user(), $request->remark);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Task closed — no more follow-ups will be created.',
+            'completed_tasks' => $completed,
+        ]);
+    }
+
     public function change_other_task_status(Request $request)
     {
         $validate = validator($request->all(), [

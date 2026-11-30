@@ -28,6 +28,11 @@
     .ltk-followup-chip { display: inline-flex; align-items: center; gap: 3px; margin: 0 0 4px; padding: 2px 8px; border-radius: 20px; background: rgba(244, 114, 182, .14); color: #f472b6; font-size: 11px; font-weight: 600; }
     .ltk-followup-chip .material-icons { font-size: 13px; }
     .ltk-followup-of { display: block; margin-top: 4px; font-size: 12px; color: var(--fk-list-muted); }
+    .ltk-closed-chip { display: inline-flex; align-items: center; gap: 3px; margin: 0 0 4px 4px; padding: 2px 8px; border-radius: 20px; background: rgba(248, 113, 113, .14); color: #f87171; font-size: 11px; font-weight: 600; }
+    .ltk-closed-chip .material-icons { font-size: 13px; }
+    .ltk-close-opt { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(248, 113, 113, .35); background: rgba(248, 113, 113, .08); font-size: 13px; cursor: pointer; }
+    .ltk-close-opt input { margin-top: 3px; }
+    .ltk-close-opt small { display: block; color: var(--fk-list-muted); }
 
     /* Filters */
     .ltk-filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto; gap: 12px; align-items: end; padding: 14px 18px; margin-bottom: 16px; }
@@ -155,7 +160,7 @@
       <button type="button" class="ltk-tab" data-status="in_progress"><span class="ltk-dot"></span>In Progress <b data-count="in_progress">0</b></button>
       <button type="button" class="ltk-tab" data-status="completed"><span class="ltk-dot"></span>Completed <b data-count="completed">0</b></button>
       <button type="button" class="ltk-tab" data-status="overdue"><span class="ltk-dot"></span>Overdue <b data-count="overdue">0</b></button>
-      <button type="button" class="ltk-tab" data-status="follow_up" title="Created automatically {{ \App\Models\LeadTask::FOLLOW_UP_AFTER_DAYS }} days after details were shared"><span class="material-icons">replay</span>Follow-ups <b data-count="follow_up">0</b></button>
+      <button type="button" class="ltk-tab" data-status="follow_up" title="Created automatically {{ \App\Models\LeadTask::FOLLOW_UP_AFTER_DAYS }} days after a task is completed"><span class="material-icons">replay</span>Follow-ups <b data-count="follow_up">0</b></button>
     </div>
 
     <div class="ltk-panel ltk-filters is-mine" id="ltkFilters">
@@ -243,6 +248,10 @@
             <label class="ltk-option"><input type="radio" name="ltk_status" value="in_progress"><span><i style="background:#a78bfa"></i>In Progress</span></label>
             <label class="ltk-option"><input type="radio" name="ltk_status" value="completed"><span><i style="background:#10b981"></i>Completed</span></label>
           </div>
+          <label class="ltk-close-opt" id="ltkCloseWrap" style="display:none">
+            <input type="checkbox" id="ltkCloseChain">
+            <span>Close task — stop follow-ups<small>Completes this task and all its open follow-ups. No new follow-up will be created.</small></span>
+          </label>
           <label class="ltk-modal-label" for="ltkRemark">Remark <span style="color:#ef4444">*</span></label>
           <textarea class="form-control" id="ltkRemark" maxlength="255" placeholder="What was done / why the status changed"></textarea>
           <p class="ltk-modal-error" id="ltkStatusError"></p>
@@ -266,6 +275,7 @@
     }
 
     var ltkStatus = '';
+    var ltkCanClose = false;
     var ltkScope = 'mine';
     var ltkSelected = {};
     var ltkRows = {};
@@ -346,6 +356,7 @@
           },
           dataSrc: function(json) {
             $('#ltkRecordCount').text((json.recordsFiltered || 0) + ' records');
+            ltkCanClose = !!json.can_close;
             var counts = json.status_counts || {};
             $('#ltkTabs [data-count]').each(function() { $(this).text(counts[$(this).data('count')] || 0); });
             ltkRows = {};
@@ -366,11 +377,14 @@
                 ? '<a class="ltk-task-lead" href="' + ltkEsc(row.lead_url) + '"><span class="material-icons">business</span>' + ltkEsc(row.company) + (row.lead_code ? ' <small>· ' + ltkEsc(row.lead_code) + '</small>' : '') + '</a>'
                 : '';
               var remark = row.remark ? '<span class="ltk-remark">"' + ltkEsc(row.remark) + '"</span>' : '';
-              var followUp = row.is_follow_up ? '<span class="ltk-followup-chip"><span class="material-icons">replay</span>Follow-up</span>' : '';
-              var followUpOf = row.is_follow_up && row.parent_title
-                ? '<span class="ltk-followup-of">After: ' + ltkEsc(row.parent_title) + (row.parent_done ? ' (done ' + ltkEsc(row.parent_done) + ')' : '') + '</span>'
+              var followUp = row.follow_up_no > 0 || row.is_follow_up
+                ? '<span class="ltk-followup-chip"><span class="material-icons">replay</span>Follow-up' + (row.follow_up_no > 0 ? ' #' + ltkEsc(row.follow_up_no) : '') + '</span>'
                 : '';
-              return followUp + '<span class="ltk-task-title">' + ltkEsc(text || 'Untitled task') + '</span>' + lead + followUpOf + remark;
+              var closed = row.follow_ups_stopped ? '<span class="ltk-closed-chip" title="Closed — no more follow-ups"><span class="material-icons">block</span>Closed</span>' : '';
+              var followUpOf = row.follow_up_no > 0 && row.parent_title
+                ? '<span class="ltk-followup-of">Main task: ' + ltkEsc(row.parent_title) + (row.parent_done ? ' (done ' + ltkEsc(row.parent_done) + ')' : '') + '</span>'
+                : '';
+              return followUp + closed + '<span class="ltk-task-title">' + ltkEsc(text || 'Untitled task') + '</span>' + lead + followUpOf + remark;
             }
           },
           {
@@ -492,6 +506,8 @@
         $('input[name="ltk_status"][value="' + ltkEditing.status + '"]').prop('checked', true);
         $('#ltkRemark').val('');
         $('#ltkStatusError').text('');
+        $('#ltkCloseChain').prop('checked', false);
+        $('#ltkCloseWrap').toggle(ltkCanClose && !ltkEditing.follow_ups_stopped);
         var $modal = $('#ltkStatusModal');
         if (!$modal.parent().is('body')) $modal.appendTo('body');
         $modal.modal('show');
@@ -500,10 +516,14 @@
       $('#ltkStatusSave').on('click', function() {
         var status = $('input[name="ltk_status"]:checked').val();
         var remark = $.trim($('#ltkRemark').val());
-        if (!status) { $('#ltkStatusError').text('Choose a status.'); return; }
+        var closeChain = $('#ltkCloseChain').is(':checked');
+        if (!status && !closeChain) { $('#ltkStatusError').text('Choose a status.'); return; }
         if (!remark) { $('#ltkStatusError').text('Please add a remark.'); return; }
         var $btn = $(this).prop('disabled', true);
-        $.post("{{ route('lead-tasks.change_status') }}", { task_id: ltkEditing.id, status: status, remark: remark })
+        var request = closeChain
+          ? $.post("{{ url('lead-tasks') }}/" + encodeURIComponent(ltkEditing.id) + "/close", { remark: remark })
+          : $.post("{{ route('lead-tasks.change_status') }}", { task_id: ltkEditing.id, status: status, remark: remark });
+        request
           .done(function(response) {
             if (response.status === 'success') {
               $('#ltkStatusModal').modal('hide');
