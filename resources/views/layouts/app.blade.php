@@ -3230,7 +3230,7 @@
                 </li>
                 @endif
                 <li class="fk-menu-section"><span>Reports</span></li>
-                @if(auth()->user()->can('reports'))
+                @if(auth()->user()->can('reports') || auth()->user()->can('lead_report'))
                 <li class="nav-link {{ request()->is('reports*') ? 'active' : '' }}">
                     <a class="collapsed hoveradd" data-toggle="collapse" href="#tasksMenu" aria-expanded="false">
                         <i class="material-icons icon">airplay</i>
@@ -3248,9 +3248,9 @@
                                    </a>
                                  </li>
                                  @endif -->
-                            @if(auth()->user()->can('reports_sale'))
+                            @if(auth()->user()->can('reports_sale') || auth()->user()->can('lead_report'))
                             <li
-                                class="nav-link-btn add_icon {{ request()->is('reports/reports_sale*') || request()->is('reports/fos_rating*') || request()->is('reports/primary_sales*') || request()->is('reports/secondary_sales*') || request()->is('reports/product_analysis_qty*') || request()->is('reports/product_analysis_branch*') || request()->is('reports/product_analysis_value*') || request()->is('reports/group_wise_analysis*') || request()->is('reports/asm_rating*') || request()->is('reports/ch_rating*') ? 'active' : '' }}">
+                                class="nav-link-btn add_icon {{ request()->is('reports/lead-tracker*') || request()->is('reports/lead-emp-performance*') || request()->is('reports/reports_sale*') || request()->is('reports/fos_rating*') || request()->is('reports/primary_sales*') || request()->is('reports/secondary_sales*') || request()->is('reports/product_analysis_qty*') || request()->is('reports/product_analysis_branch*') || request()->is('reports/product_analysis_value*') || request()->is('reports/group_wise_analysis*') || request()->is('reports/asm_rating*') || request()->is('reports/ch_rating*') ? 'active' : '' }}">
                                 <a class="hoveradd" data-toggle="collapse" href="#salesReportsMenu"
                                     aria-expanded="false">
                                     <i class="material-icons icon">point_of_sale</i>
@@ -3261,6 +3261,22 @@
                                 <div class="collapse" id="salesReportsMenu" style="">
                                     <ul class="navd">
 
+                                        @if(auth()->user()->can('lead_report'))
+                                        <li class="nav-link-btn {{ request()->is('reports/lead-tracker*') ? 'active' : '' }}">
+                                            <a class="hoveradd2" href="{{ route('reports.lead-tracker') }}">
+                                                <i class="material-icons icon">track_changes</i>
+                                                <span>Lead Tracker Report</span>
+                                                <div class="d-none mobile_hide">Lead Tracker Report</div>
+                                            </a>
+                                        </li>
+                                        <li class="nav-link-btn {{ request()->is('reports/lead-emp-performance*') ? 'active' : '' }}">
+                                            <a class="hoveradd2" href="{{ route('reports.lead-emp-performance') }}">
+                                                <i class="material-icons icon">insights</i>
+                                                <span>Lead Emp Performance Report</span>
+                                                <div class="d-none mobile_hide">Lead Emp Performance Report</div>
+                                            </a>
+                                        </li>
+                                        @endif
                                         @if(auth()->user()->can('attendance_report'))
                                         <li
                                             class="nav-link-btn {{ request()->is('reports/attendancereport') ? 'active' : '' }}">
