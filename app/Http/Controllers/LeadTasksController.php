@@ -79,8 +79,11 @@ class LeadTasksController extends Controller
      * Completed follow-up tasks leave the task list; they stay on the lead's
      * detail page (task chain) only.
      */
-    private function hideCompletedFollowUps($query): void
+    private function hideCompletedFollowUps($query, ?string $status = null): void
     {
+        if (! $status) {
+            return; // "All" tab: every task, completed follow-ups included.
+        }
         $query->where(function ($q) {
             $q->where('lead_tasks.kind', '!=', LeadTask::KIND_FOLLOW_UP)
                 ->orWhereNull('lead_tasks.kind')
@@ -115,10 +118,14 @@ class LeadTasksController extends Controller
         }
         $this->applyDateFilter($lead_tasks, $request);
         $this->applyUserFilter($lead_tasks, $request);
-        $this->hideCompletedFollowUps($lead_tasks);
+        // "All" shows every task; the other tabs hide completed follow-ups.
+        $allCount = (clone $lead_tasks)->setEagerLoads([])->count();
 
-        // Counts for the status tabs (same filters, without the status filter).
+        // Counts for the other tabs (same filters, without the status filter,
+        // completed follow-ups always left out so the numbers never jump).
         $countsBase = (clone $lead_tasks)->setEagerLoads([]);
+        $this->hideCompletedFollowUps($countsBase, 'tabs');
+        $this->hideCompletedFollowUps($lead_tasks, $request->status);
         $statusCounts = (clone $countsBase)->toBase()->reorder()
             ->selectRaw('lead_tasks.status, COUNT(*) as total')->groupBy('lead_tasks.status')->pluck('total', 'status');
         $overdueCount = (clone $countsBase)->where('lead_tasks.status', '!=', 'completed')->where('lead_tasks.date', '<', now()->toDateString())->count();
@@ -167,7 +174,7 @@ class LeadTasksController extends Controller
             ->addColumn('completed', fn ($task) => $task->completed_at?->format('d M, h:i A') ?? ($task->status === 'completed' && $task->close_date ? date('d M', strtotime($task->close_date)) : null))
             ->editColumn('description', fn ($task) => trim(html_entity_decode(strip_tags((string) $task->description))))
             ->with('status_counts', [
-                'all' => (int) $statusCounts->sum(),
+                'all' => (int) $allCount,
                 'pending' => (int) ($statusCounts['pending'] ?? 0),
                 'open' => (int) ($statusCounts['open'] ?? 0),
                 'in_progress' => (int) ($statusCounts['in_progress'] ?? 0),
@@ -191,7 +198,7 @@ class LeadTasksController extends Controller
         $this->applyStatusFilter($lead_tasks, $request->status);
         $this->applyDateFilter($lead_tasks, $request);
         $this->applyUserFilter($lead_tasks, $request);
-        $this->hideCompletedFollowUps($lead_tasks);
+        $this->hideCompletedFollowUps($lead_tasks, $request->status);
         $lead_tasks = $lead_tasks->orderByRaw("
                 CASE 
                     WHEN lead_tasks.status = 'pending' THEN 0

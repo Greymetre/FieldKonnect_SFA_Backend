@@ -68,8 +68,9 @@
     .ltk-remark { display: block; margin-top: 4px; font-size: 12px; color: var(--fk-list-muted); }
     /* Long titles / remarks wrap inside the Task column instead of widening the table. */
     #getLeadTasks td { white-space: normal !important; }
-    #getLeadTasks td:nth-child(2) { min-width: 280px; }
-    #getLeadTasks .ltk-task-title, #getLeadTasks .ltk-remark, #getLeadTasks .ltk-followup-of { display: block; max-width: 520px; white-space: normal !important; overflow-wrap: anywhere; word-break: break-word; }
+    #getLeadTasks .ltk-task-title, #getLeadTasks .ltk-remark, #getLeadTasks .ltk-followup-of { display: block; min-width: 320px; max-width: 520px; white-space: normal !important; overflow-wrap: break-word; word-break: normal; }
+    #getLeadTasks .ltk-task-lead { min-width: 320px; max-width: 520px; flex-wrap: wrap; }
+    @media (max-width: 767px) { #getLeadTasks .ltk-task-title, #getLeadTasks .ltk-remark, #getLeadTasks .ltk-followup-of, #getLeadTasks .ltk-task-lead { min-width: 220px; } }
 
     .ltk-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 20px; font-size: 12px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
     .ltk-chip .material-icons { font-size: 14px; }
