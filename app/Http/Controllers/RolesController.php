@@ -80,8 +80,8 @@ class RolesController extends Controller
         $isSuperadmin = auth()->user()->hasRole('superadmin');
         $permissions = Permission::where('guard_name', self::GUARD)->orderBy('name')->get(['id', 'name']);
         $userCounts = DB::table('model_has_roles')->selectRaw('role_id, COUNT(*) as total')->groupBy('role_id')->pluck('total', 'role_id');
+        // Every role, whatever its guard (older roles were created with "web").
         $roles = Role::with('permissions:id')
-            ->where('guard_name', self::GUARD)
             ->when(! $isSuperadmin, fn ($q) => $q->where('id', '>', 1)->where('name', '!=', 'superadmin'))
             ->orderBy('id')->get()
             ->map(fn (Role $role) => [
@@ -171,16 +171,19 @@ class RolesController extends Controller
         abort_if($protected && ! auth()->user()->hasRole('superadmin'), Response::HTTP_FORBIDDEN, 'Only a superadmin can change this role.');
 
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:100', \Illuminate\Validation\Rule::unique('roles', 'name')->where('guard_name', $role->guard_name)->ignore($role->id)],
+            'name' => ['required', 'string', 'max:100', \Illuminate\Validation\Rule::unique('roles', 'name')->where('guard_name', self::GUARD)->ignore($role->id)],
             'permissions' => ['array'],
             'permissions.*' => ['integer'],
         ]);
-        $ids = Permission::where('guard_name', $role->guard_name)->whereIn('id', $data['permissions'] ?? [])->pluck('id');
+        $ids = Permission::where('guard_name', self::GUARD)->whereIn('id', $data['permissions'] ?? [])->pluck('id');
 
         DB::transaction(function () use ($role, $data, $ids, $protected) {
+            // Older roles were saved with the "web" guard; users and permissions use "users".
+            $role->guard_name = self::GUARD;
             if (! $protected) {
-                $role->update(['name' => trim($data['name'])]);
+                $role->name = trim($data['name']);
             }
+            $role->save();
             $role->permissions()->sync($ids);
         });
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();

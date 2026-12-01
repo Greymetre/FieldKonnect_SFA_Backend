@@ -60,12 +60,13 @@
     .rp-grid tbody tr:hover td { background: rgba(56, 189, 248, .04); }
     .rp-grid td.is-module { text-align: left; padding-left: 16px; font-size: 13.5px; font-weight: 600; color: var(--fk-list-heading); }
     .rp-grid td.is-module small { display: block; font-size: 11px; font-weight: 400; color: var(--fk-list-muted); }
-    .rp-grid td.is-other { text-align: left; min-width: 180px; }
+    .rp-grid td.is-other { text-align: left; min-width: 200px; max-width: 420px; white-space: normal; }
     .rp-grid td.is-all { border-right: 1px solid var(--fk-list-border); }
     .rp-none { color: var(--fk-list-dim, #475569); }
     .rp-check { width: 18px; height: 18px; cursor: pointer; accent-color: var(--fk-list-accent); vertical-align: middle; }
     .rp-check:disabled { cursor: not-allowed; opacity: .5; }
-    .rp-chip { display: inline-flex; align-items: center; gap: 5px; margin: 2px 6px 2px 0; padding: 3px 9px 3px 6px; border: 1px solid var(--fk-list-border-strong); border-radius: 14px; font-size: 11.5px; color: var(--fk-list-text); cursor: pointer; white-space: nowrap; }
+    .rp-chip { display: inline-flex !important; align-items: center; gap: 5px; margin: 2px 6px 2px 0 !important; padding: 3px 10px 3px 6px !important; border: 1px solid var(--fk-list-border-strong); border-radius: 14px; font-size: 12px !important; font-weight: 500 !important; line-height: 1.4 !important; letter-spacing: normal !important; text-transform: none !important; color: var(--fk-list-text) !important; cursor: pointer; white-space: nowrap; }
+    .rp-grid td.is-other { padding-right: 14px; }
     .rp-chip:has(input:checked) { border-color: var(--fk-list-accent); background: rgba(56, 189, 248, .1); color: var(--fk-list-heading); }
     .rp-chip .rp-check { width: 14px; height: 14px; }
     .rp-empty { padding: 30px; text-align: center; color: var(--fk-list-muted); }
