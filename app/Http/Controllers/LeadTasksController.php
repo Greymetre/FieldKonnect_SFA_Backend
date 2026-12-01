@@ -75,10 +75,23 @@ class LeadTasksController extends Controller
         }
     }
 
+    /**
+     * Completed follow-up tasks leave the task list; they stay on the lead's
+     * detail page (task chain) only.
+     */
+    private function hideCompletedFollowUps($query): void
+    {
+        $query->where(function ($q) {
+            $q->where('lead_tasks.kind', '!=', LeadTask::KIND_FOLLOW_UP)
+                ->orWhereNull('lead_tasks.kind')
+                ->orWhere('lead_tasks.status', '!=', 'completed');
+        });
+    }
+
     private function applyStatusFilter($query, ?string $status): void
     {
         if ($status === 'follow_up') {
-            // Follow-ups tab: auto-created follow-up tasks, any status.
+            // Follow-ups tab: auto-created follow-up tasks still open (completed ones are hidden).
             $query->where('lead_tasks.kind', LeadTask::KIND_FOLLOW_UP);
         } elseif ($status === 'overdue') {
             $query->where('lead_tasks.status', '!=', 'completed')->where('lead_tasks.date', '<', now()->toDateString());
@@ -102,6 +115,7 @@ class LeadTasksController extends Controller
         }
         $this->applyDateFilter($lead_tasks, $request);
         $this->applyUserFilter($lead_tasks, $request);
+        $this->hideCompletedFollowUps($lead_tasks);
 
         // Counts for the status tabs (same filters, without the status filter).
         $countsBase = (clone $lead_tasks)->setEagerLoads([]);
@@ -177,6 +191,7 @@ class LeadTasksController extends Controller
         $this->applyStatusFilter($lead_tasks, $request->status);
         $this->applyDateFilter($lead_tasks, $request);
         $this->applyUserFilter($lead_tasks, $request);
+        $this->hideCompletedFollowUps($lead_tasks);
         $lead_tasks = $lead_tasks->orderByRaw("
                 CASE 
                     WHEN lead_tasks.status = 'pending' THEN 0
