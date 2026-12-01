@@ -277,7 +277,8 @@
 
   <script>
     jQuery(document).ready(function() {
-      getLeads();
+      restoreLeadFilters();
+      getLeads(true);
 
       jQuery('#frmFilter').submit(function() {
         getLeads();
@@ -319,7 +320,7 @@
         locale: {
           cancelLabel: 'Clear'
         }
-      }).val("{{ old('datetime') }}");
+      }).val("{{ old('datetime') }}" || jQuery('#frmFilter [name="datetime"]').val()); // keep a restored range
       jQuery('#frmFilter [name="datetime"]').on('apply.daterangepicker', function(ev, picker) {
         jQuery(this).val(picker.startDate.format('DD/MM/YYYY') + ' - ' + picker.endDate.format('DD/MM/YYYY'));
         var this_val = jQuery(this).val();
@@ -330,6 +331,7 @@
         getLeads();
       }).on('cancel.daterangepicker', function(ev, picker) {
         jQuery(this).val('');
+        getLeads(); // reload and forget the saved range
       });
 
 
@@ -372,7 +374,93 @@
       }
     })();
 
-    function getLeads() {
+    // ---- Remember the filters (per user, in this browser) until the user presses Reset ----
+    var LEAD_FILTERS_KEY = 'fk.leads.filters.{{ auth()->id() }}';
+    var leadFiltersReady = false; // don't save while the saved filters are being put back
+
+    function readLeadFilters() {
+      try { return JSON.parse(window.localStorage.getItem(LEAD_FILTERS_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+
+    function writeLeadFilters(data) {
+      try { window.localStorage.setItem(LEAD_FILTERS_KEY, JSON.stringify(data)); } catch (e) {}
+    }
+
+    function saveLeadFilters() {
+      if (!leadFiltersReady) return;
+      var optionText = function (selector) {
+        var option = jQuery(selector + ' option:selected');
+        return option.length && option.val() ? jQuery.trim(option.text()) : '';
+      };
+      var previous = readLeadFilters();
+      writeLeadFilters({
+        search: jQuery('#search_lead').val() || '',
+        status: jQuery('#status').val() || '',
+        call_progress: jQuery('#call_progress').val() || '',
+        assign_to: jQuery('#user_id_search').val() || '',
+        datetime: jQuery('#frmFilter [name=datetime]').val() || '',
+        state_id: jQuery('#state_id').val() || '',
+        district_id: jQuery('#district_id').val() || '',
+        district_name: optionText('#district_id'),
+        city_id: jQuery('#city_id').val() || '',
+        city_name: optionText('#city_id'),
+        start: previous.start || 0,
+        length: previous.length || 10
+      });
+    }
+
+    function restoreLeadFilters() {
+      var params = new URLSearchParams(window.location.search);
+      // Links from the Lead Dashboard bring their own filters; use those instead.
+      if (!params.get('call_progress') && !params.get('user_id')) {
+        var saved = readLeadFilters();
+        var setSelect = function (selector, value) {
+          if (value && jQuery(selector + ' option[value="' + String(value).replace(/"/g, '') + '"]').length) jQuery(selector).val(value);
+        };
+        // A district / city list is normally loaded after picking the state; add the saved option directly.
+        var addOption = function (selector, value, text) {
+          if (!value) return;
+          if (!jQuery(selector + ' option[value="' + String(value).replace(/"/g, '') + '"]').length) {
+            jQuery(selector).append(jQuery('<option>').val(value).text(text || value));
+          }
+          jQuery(selector).val(value);
+        };
+        if (saved.search) jQuery('#search_lead').val(saved.search);
+        setSelect('#status', saved.status);
+        setSelect('#call_progress', saved.call_progress);
+        setSelect('#user_id_search', saved.assign_to);
+        if (saved.datetime) jQuery('#frmFilter [name=datetime]').val(saved.datetime);
+        setSelect('#state_id', saved.state_id);
+        if (saved.state_id) {
+          addOption('#district_id', saved.district_id, saved.district_name);
+          addOption('#city_id', saved.city_id, saved.city_name);
+        }
+        if (jQuery.fn.selectpicker) jQuery('#status, #call_progress').selectpicker('refresh');
+        // Refresh the select2 boxes without running their inline onchange
+        // (that would reload and clear the district / city lists).
+        jQuery('#user_id_search, #state_id, #district_id, #city_id').each(function () {
+          var inline = this.onchange;
+          this.onchange = null;
+          jQuery(this).trigger('change.select2');
+          this.onchange = inline;
+        });
+        if (saved.datetime || saved.assign_to) {
+          jQuery('#export_button').attr('href', "{{route('leads-exportLeads')}}?datetime=" + (saved.datetime || '') + "&assign_to=" + (saved.assign_to || ''));
+        }
+      } else {
+        writeLeadFilters({}); // start fresh from the link's filters
+      }
+      leadFiltersReady = true;
+    }
+
+    function getLeads(keepPage) {
+      if (keepPage !== true) {
+        var current = readLeadFilters();
+        current.start = 0; // filters changed: back to page 1
+        writeLeadFilters(current);
+      }
+      saveLeadFilters();
+      var savedPage = readLeadFilters();
       jQuery('#getLeads').dataTable().fnDestroy();
       jQuery('#getLeads tbody').empty();
       var datetime = jQuery('#frmFilter [name=datetime]').val();
@@ -482,7 +570,17 @@
           [2, 'desc']
         ],
         dom: 't<"bottom"lip>',
+        // Come back to the same page after opening a lead.
+        displayStart: keepPage === true ? (parseInt(savedPage.start, 10) || 0) : 0,
+        pageLength: parseInt(savedPage.length, 10) || 10,
 
+      });
+      table.on('draw', function() {
+        var info = table.page.info();
+        var current = readLeadFilters();
+        current.start = info.start;
+        current.length = info.length;
+        writeLeadFilters(current);
       });
       table.on('xhr', function(e, settings, json) {
           if (json && json.records_filtered_count !== undefined) {
@@ -573,7 +671,7 @@
               },
               success: function(res) {
                 if (res.status == 'success') {
-                  getLeads();
+                  getLeads(true); // stay on the same page
                   $('.ass_del').addClass('d-none');
                   Swal.fire({
                     icon: 'success',
@@ -621,7 +719,7 @@
                 title: res.message
               });
               if (res.status == 'success') {
-                getLeads();
+                getLeads(true); // stay on the same page
               }
             },
             error: function() {
@@ -660,7 +758,7 @@
               },
               success: function(res) {
                 if (res.status == 'success') {
-                  getLeads();
+                  getLeads(true); // stay on the same page
                   $('.ass_del').addClass('d-none');
                   Swal.fire({
                     icon: 'success',
@@ -707,7 +805,7 @@
               },
               success: function(res) {
                 if (res.status == 'success') {
-                  getLeads();
+                  getLeads(true); // stay on the same page
                   $('.ass_del').addClass('d-none');
                   Swal.fire({
                     icon: 'success',
