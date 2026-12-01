@@ -2,17 +2,37 @@
   @php
     $initials = fn ($name) => strtoupper(collect(preg_split('/\s+/', trim((string) $name)))->filter()->take(2)->map(fn ($part) => mb_substr($part, 0, 1))->implode('')) ?: '?';
     $query = request()->except(['page', 'export']);
-    $activityUrl = fn ($value) => route('reports.lead-tracker', array_filter(['activity' => $value] + \Illuminate\Support\Arr::except($query, 'activity')));
-    $outcomeTone = fn ($label) => match (true) {
-      $label === null => 'is-muted',
-      str_contains(strtolower($label), 'done') || $label === 'Connected' => 'is-good',
-      str_contains(strtolower($label), 'wrong') => 'is-bad',
-      str_contains(strtolower($label), 'not connected') || str_contains(strtolower($label), 'no response') || str_contains(strtolower($label), 'switch') => 'is-warn',
-      default => 'is-info',
-    };
+    $healthUrl = fn ($value) => route('reports.lead-tracker', array_filter(['health' => $value] + \Illuminate\Support\Arr::except($query, 'health'), fn ($v) => $v !== null && $v !== ''));
+    $healthTone = ['in_progress' => 'is-good', 'stuck' => 'is-bad', 'not_started' => 'is-warn', 'converted' => 'is-info', 'closed' => 'is-muted'];
+    $healthColor = ['in_progress' => 'var(--lrp-good)', 'stuck' => 'var(--lrp-bad)', 'not_started' => 'var(--lrp-warn)', 'converted' => 'var(--lrp-info)', 'closed' => '#94a3b8'];
+    $healthHint = [
+      'in_progress' => 'Worked, moving, nothing overdue',
+      'stuck' => 'Overdue / idle / no answer / draft waiting',
+      'not_started' => 'No call, task or draft yet',
+      'converted' => 'Became a customer',
+      'closed' => 'Rejected / lost',
+    ];
+    $steps = array_slice($stages, 1, null, true); // Calling … Converted
   @endphp
 
   @include('reports.lead-reports._styles')
+  <style>
+    .lrp-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 1199px) { .lrp-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 575px) { .lrp-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .lrp-steps { display: flex; align-items: center; gap: 3px; margin-bottom: 5px; }
+    .lrp-steps i { display: block; width: 22px; height: 6px; border-radius: 3px; background: var(--lrp-muted-fill); }
+    .lrp-steps i.is-done { background: var(--fk-list-accent); }
+    .lrp-steps i.is-converted { background: var(--lrp-info); }
+    .lrp-cell-main { font-size: 13px; font-weight: 600; color: var(--fk-list-heading); white-space: normal; max-width: 320px; }
+    .lrp-cell-sub { display: block; margin-top: 2px; font-size: 11.5px; color: var(--fk-list-muted); white-space: normal; max-width: 320px; }
+    .lrp-reasons { margin: 5px 0 0; padding: 0; list-style: none; }
+    .lrp-reasons li { position: relative; padding-left: 12px; font-size: 11.5px; line-height: 1.45; white-space: normal; max-width: 300px; color: var(--fk-list-text); }
+    .lrp-reasons li::before { content: ''; position: absolute; left: 2px; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--lrp-bad); }
+    .lrp-reasons li.is-hint { color: var(--fk-list-muted); }
+    .lrp-reasons li.is-hint::before { background: var(--lrp-warn); }
+    .lrp-table tbody tr.is-stuck td:first-child { box-shadow: inset 3px 0 0 var(--lrp-bad); }
+  </style>
 
   <section class="fk-manual-listing lrp">
     <div class="fk-list-page-head">
@@ -27,11 +47,12 @@
       </div>
       <div class="fk-list-actions">
         <a href="{{ route('reports.lead-emp-performance', array_filter(['user_id' => $userId])) }}" class="lrp-btn"><span class="material-icons">insights</span><span>Emp Performance</span></a>
-        <a href="{{ route('reports.lead-tracker', $query + ['export' => 'csv']) }}" class="lrp-btn"><span class="material-icons">cloud_download</span><span>Export</span></a>
+        <a href="{{ route('reports.lead-tracker', $query + ['export' => 1]) }}" class="lrp-btn" title="Excel: lead summary, agent summary, full activity timeline and open tasks"><span class="material-icons">cloud_download</span><span>Export Excel</span></a>
       </div>
     </div>
 
     <form method="GET" action="{{ route('reports.lead-tracker') }}" class="lrp-panel lrp-filters">
+      @if($health)<input type="hidden" name="health" value="{{ $health }}">@endif
       <div class="lrp-field is-wide">
         <label for="lrpSearch">Search</label>
         <input type="text" class="form-control" id="lrpSearch" name="search" value="{{ request('search') }}" placeholder="Company or lead ID">
@@ -40,17 +61,10 @@
         <label for="lrpUser">Assigned to</label>
         <select class="form-control" id="lrpUser" name="user_id">
           <option value="">All users</option>
+          <option value="unassigned" {{ $unassigned ? 'selected' : '' }}>Unassigned</option>
           @foreach($filterUsers as $user)
           <option value="{{ $user->id }}" {{ (int) $userId === (int) $user->id ? 'selected' : '' }}>{{ $user->name }}</option>
           @endforeach
-        </select>
-      </div>
-      <div class="lrp-field">
-        <label for="lrpAssigned">Assignment</label>
-        <select class="form-control" id="lrpAssigned" name="assigned">
-          <option value="">Any</option>
-          <option value="assigned" {{ request('assigned') === 'assigned' ? 'selected' : '' }}>Assigned</option>
-          <option value="unassigned" {{ request('assigned') === 'unassigned' ? 'selected' : '' }}>Unassigned</option>
         </select>
       </div>
       <div class="lrp-field">
@@ -64,19 +78,9 @@
         </select>
       </div>
       <div class="lrp-field">
-        <label for="lrpActivity">Work</label>
-        <select class="form-control" id="lrpActivity" name="activity">
-          <option value="">All leads</option>
-          <option value="worked" {{ $activity === 'worked' ? 'selected' : '' }}>Worked</option>
-          <option value="not_worked" {{ $activity === 'not_worked' ? 'selected' : '' }}>Not worked yet</option>
-          <option value="idle" {{ $activity === 'idle' ? 'selected' : '' }}>No activity in 7 days</option>
-          <option value="overdue" {{ $activity === 'overdue' ? 'selected' : '' }}>Has overdue task</option>
-        </select>
-      </div>
-      <div class="lrp-field">
         <label for="lrpDateBy">Date by</label>
         <select class="form-control" id="lrpDateBy" name="date_by">
-          <option value="activity" {{ $dateBy === 'activity' ? 'selected' : '' }}>Activity in period</option>
+          <option value="activity" {{ $dateBy === 'activity' ? 'selected' : '' }}>Worked in period</option>
           <option value="created" {{ $dateBy === 'created' ? 'selected' : '' }}>Lead created</option>
         </select>
       </div>
@@ -92,23 +96,24 @@
         <label for="lrpSort">Sort</label>
         <select class="form-control" id="lrpSort" name="sort">
           <option value="">Newest leads</option>
-          <option value="recent" {{ request('sort') === 'recent' ? 'selected' : '' }}>Recent activity</option>
-          <option value="calls" {{ request('sort') === 'calls' ? 'selected' : '' }}>Most calls</option>
-          <option value="tasks" {{ request('sort') === 'tasks' ? 'selected' : '' }}>Most tasks</option>
-          <option value="overdue" {{ request('sort') === 'overdue' ? 'selected' : '' }}>Most overdue</option>
-          <option value="company" {{ request('sort') === 'company' ? 'selected' : '' }}>Company A–Z</option>
+          <option value="recent" {{ $sort === 'recent' ? 'selected' : '' }}>Recently worked</option>
+          <option value="overdue" {{ $sort === 'overdue' ? 'selected' : '' }}>Oldest overdue first</option>
+          <option value="company" {{ $sort === 'company' ? 'selected' : '' }}>Company A–Z</option>
         </select>
       </div>
       <button type="submit" class="lrp-apply">Apply</button>
       <a href="{{ route('reports.lead-tracker') }}" class="lrp-reset">Reset</a>
     </form>
 
-    <div class="lrp-kpis">
-      <a href="{{ $activityUrl(null) }}" class="lrp-panel lrp-kpi {{ ! $activity ? 'is-active' : '' }}" style="--kpi: var(--lrp-blue)"><small>Leads</small><b>{{ number_format($summary['leads']) }}</b><span>matching filters</span></a>
-      <a href="{{ $activityUrl('worked') }}" class="lrp-panel lrp-kpi {{ $activity === 'worked' ? 'is-active' : '' }}" style="--kpi: var(--lrp-good)"><small>Worked</small><b>{{ number_format($summary['worked']) }}</b><span>call, task done or note</span></a>
-      <a href="{{ $activityUrl('not_worked') }}" class="lrp-panel lrp-kpi {{ $activity === 'not_worked' ? 'is-active' : '' }}" style="--kpi: var(--lrp-warn)"><small>Not worked</small><b>{{ number_format($summary['untouched']) }}</b><span>nothing done yet</span></a>
-      <a href="{{ $activityUrl('overdue') }}" class="lrp-panel lrp-kpi {{ $activity === 'overdue' ? 'is-active' : '' }}" style="--kpi: var(--lrp-bad)"><small>Overdue</small><b>{{ number_format($summary['overdue']) }}</b><span>leads with an overdue task</span></a>
-      <div class="lrp-panel lrp-kpi" style="--kpi: var(--lrp-violet)"><small>Converted</small><b>{{ number_format($summary['converted']) }}</b><span>became customers</span></div>
+    <div class="lrp-tabs">
+      <a href="{{ $healthUrl(null) }}" class="lrp-panel lrp-kpi {{ ! $health ? 'is-active' : '' }}" style="--kpi: var(--lrp-blue)">
+        <small>All leads</small><b>{{ number_format($counts['all']) }}</b><span>matching filters</span>
+      </a>
+      @foreach($healthLabels as $key => $label)
+      <a href="{{ $healthUrl($key) }}" class="lrp-panel lrp-kpi {{ $health === $key ? 'is-active' : '' }}" style="--kpi: {{ $healthColor[$key] }}">
+        <small>{{ $label }}</small><b>{{ number_format($counts[$key]) }}</b><span>{{ $healthHint[$key] }}</span>
+      </a>
+      @endforeach
     </div>
 
     <div class="lrp-panel">
@@ -116,84 +121,90 @@
         <table class="lrp-table">
           <thead>
             <tr>
-              <th rowspan="2">Lead</th>
-              <th rowspan="2">Assigned to</th>
-              <th rowspan="2">Type</th>
-              <th colspan="3" class="is-group is-sep">Calls</th>
-              <th colspan="5" class="is-group is-sep">Tasks</th>
-              <th colspan="3" class="is-group is-sep">Other</th>
-              <th rowspan="2" class="is-sep">Last activity</th>
-            </tr>
-            <tr>
-              <th class="is-num is-sep">Contacts</th>
-              <th class="is-num">Calls</th>
-              <th>Last outcome</th>
-              <th class="is-num is-sep">Total</th>
-              <th class="is-num">Done</th>
-              <th class="is-num">Pending</th>
-              <th class="is-num">Overdue</th>
-              <th>Next due</th>
-              <th class="is-num is-sep">Notes</th>
-              <th class="is-num">Drafts</th>
-              <th class="is-num">Opps.</th>
+              <th>Lead</th>
+              <th>Progress</th>
+              <th>Last activity</th>
+              <th>Next step</th>
+              <th>Health</th>
             </tr>
           </thead>
           <tbody>
             @forelse($rows as $row)
-            <tr>
+            <tr class="{{ $row['health'] === 'stuck' ? 'is-stuck' : '' }}">
+              {{-- Lead --}}
               <td>
-                <a href="{{ route('leads.show', $row['id']) }}" style="font-weight:600;color:var(--fk-list-heading)">{{ $row['company'] ?: 'Lead #'.$row['id'] }}</a>
-                <span class="lrp-sub">{{ $row['code'] ?: '#'.$row['id'] }} · added {{ $row['created_at']?->format('d M Y') }}@if($row['source']) · {{ $row['source'] }}@endif</span>
+                <a href="{{ route('leads.show', $row['id']) }}" class="lrp-cell-main" style="display:block">{{ $row['company'] ?: 'Lead #'.$row['id'] }}</a>
+                <span class="lrp-cell-sub">{{ $row['code'] ?: '#'.$row['id'] }} · {{ $row['type'] }}</span>
+                <div class="lrp-name" style="margin-top:6px">
+                  @if($row['assignee'])
+                  <span class="lrp-avatar" style="flex-basis:22px;width:22px;height:22px;font-size:9px">{{ $initials($row['assignee']) }}</span>
+                  <span style="font-size:12px">{{ $row['assignee'] }}</span>
+                  @else
+                  <span class="lrp-tag is-muted">Unassigned</span>
+                  @endif
+                </div>
               </td>
+
+              {{-- Progress --}}
               <td>
-                @if($row['assignee'])
-                <div class="lrp-name"><span class="lrp-avatar">{{ $initials($row['assignee']) }}</span><strong>{{ $row['assignee'] }}</strong></div>
+                <div class="lrp-steps" title="{{ implode(' → ', $steps) }}">
+                  @foreach($steps as $index => $step)
+                  <i class="{{ $row['stage'] >= $index ? ($row['stage'] === 6 ? 'is-converted' : 'is-done') : '' }}" title="{{ $step }}"></i>
+                  @endforeach
+                </div>
+                <span class="lrp-cell-main">{{ $row['stage_label'] }}</span>
+                <span class="lrp-cell-sub">
+                  {{ $row['calls'] }} {{ \Illuminate\Support\Str::plural('call', $row['calls']) }} · {{ $row['connected'] }} connected · {{ $row['tasks_completed'] }}/{{ $row['tasks'] }} tasks done
+                </span>
+              </td>
+
+              {{-- Last activity --}}
+              <td>
+                @if($row['last_event'])
+                  @php $event = $row['last_event']; @endphp
+                  <span class="lrp-cell-main">{{ $event['type'] }}@if($event['result']) · {{ $event['result'] }}@endif</span>
+                  <span class="lrp-cell-sub">
+                    {{ $event['at']->diffForHumans() }}@if($event['by']) · {{ $event['by'] }}@endif
+                  </span>
+                  @if($event['remark'] || ($event['kind'] !== 'call' && $event['detail']))
+                  <span class="lrp-cell-sub" style="font-style:italic">“{{ \Illuminate\Support\Str::limit($event['remark'] ?: $event['detail'], 70) }}”</span>
+                  @endif
                 @else
-                <span class="lrp-tag is-muted">Unassigned</span>
+                  <span class="lrp-dim">No activity yet</span>
                 @endif
               </td>
-              <td>
-                <span class="lrp-tag {{ $row['status'] === 'Pending' ? 'is-warn' : 'is-info' }}">{{ $row['status'] }}</span>
-                @if($row['converted'])<span class="lrp-tag is-good">Customer</span>@endif
-              </td>
-              <td class="is-num is-sep">{{ $row['contacts'] }}</td>
-              <td class="is-num">{{ $row['calls'] }}
-                @if($row['calls'])<span class="lrp-sub">{{ $row['connected'] }} connected</span>@endif</td>
-              <td>
-                @if($row['last_outcome'])
-                <span class="lrp-tag {{ $outcomeTone($row['last_outcome']) }}">{{ $row['last_outcome'] }}</span>
-                <span class="lrp-sub">{{ \Carbon\Carbon::parse($row['last_call_at'])->format('d M, h:i A') }}</span>
-                @else
-                <span class="lrp-dim">Not called</span>
-                @endif
-              </td>
-              <td class="is-num is-sep">{{ $row['tasks'] }}
-                @if($row['follow_ups'])<span class="lrp-sub">{{ $row['follow_ups'] }} follow-ups</span>@endif</td>
-              <td class="is-num lrp-good">{{ $row['tasks_completed'] }}</td>
-              <td class="is-num">{{ $row['tasks_pending'] }}</td>
-              <td class="is-num">@if($row['tasks_overdue'])<span class="lrp-bad">{{ $row['tasks_overdue'] }}</span>@else<span class="lrp-dim">0</span>@endif</td>
+
+              {{-- Next step --}}
               <td>
                 @if($row['next_task'])
-                  @php $next = \Carbon\Carbon::parse($row['next_task']); @endphp
-                  <span class="{{ $next->lt(today()) ? 'lrp-bad' : '' }}">{{ $next->format('d M Y') }}</span>
-                @else
+                  @php $next = $row['next_task']; @endphp
+                  <span class="lrp-cell-main">{{ \Illuminate\Support\Str::limit(app(\App\Services\LeadTracker::class)->clean($next->description), 60) }}</span>
+                  <span class="lrp-cell-sub">
+                    <span class="{{ $row['next_overdue'] ? 'lrp-bad' : '' }}">
+                      {{ $row['next_overdue'] ? 'Overdue · ' : 'Due ' }}{{ \Carbon\Carbon::parse($next->date)->format('d M') }}{{ $next->time ? ', '.\Carbon\Carbon::parse($next->time)->format('h:i A') : '' }}
+                    </span>
+                    @if($row['tasks_open'] > 1) · +{{ $row['tasks_open'] - 1 }} more @endif
+                  </span>
+                @elseif(in_array($row['health'], ['converted', 'closed'], true))
                   <span class="lrp-dim">—</span>
+                @else
+                  <span class="lrp-tag is-warn">No next step</span>
                 @endif
               </td>
-              <td class="is-num is-sep">{{ $row['notes'] }}</td>
-              <td class="is-num">{{ $row['drafts'] }}</td>
-              <td class="is-num">{{ $row['opportunities'] }}</td>
-              <td class="is-sep">
-                @if($row['last_activity'])
-                  <span class="{{ $row['last_activity']->lt(now()->subDays(7)) ? 'lrp-bad' : '' }}">{{ $row['last_activity']->diffForHumans() }}</span>
-                  <span class="lrp-sub">{{ $row['last_activity']->format('d M Y, h:i A') }}</span>
-                @else
-                  <span class="lrp-tag is-warn">Not worked</span>
+
+              {{-- Health --}}
+              <td>
+                <span class="lrp-tag {{ $healthTone[$row['health']] }}">{{ $row['health_label'] }}</span>
+                @if($row['reasons'] || $row['hints'])
+                <ul class="lrp-reasons">
+                  @foreach($row['reasons'] as $reason)<li>{{ $reason }}</li>@endforeach
+                  @foreach($row['hints'] as $hint)<li class="is-hint">{{ $hint }}</li>@endforeach
+                </ul>
                 @endif
               </td>
             </tr>
             @empty
-            <tr><td colspan="15" class="lrp-empty">No leads match these filters.</td></tr>
+            <tr><td colspan="5" class="lrp-empty">No leads match these filters.</td></tr>
             @endforelse
           </tbody>
         </table>

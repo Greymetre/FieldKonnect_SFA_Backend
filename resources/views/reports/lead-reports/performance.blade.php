@@ -25,7 +25,7 @@
       </div>
       <div class="fk-list-actions">
         <a href="{{ route('reports.lead-tracker') }}" class="lrp-btn"><span class="material-icons">track_changes</span><span>Lead Tracker</span></a>
-        <a href="{{ route('reports.lead-emp-performance', $filters + ['export' => 'csv']) }}" class="lrp-btn"><span class="material-icons">cloud_download</span><span>Export</span></a>
+        <a href="{{ route('reports.lead-emp-performance', $filters + ['export' => 1]) }}" class="lrp-btn" title="Excel: performance summary, daily activity, call outcomes, stuck leads and tasks"><span class="material-icons">cloud_download</span><span>Export Excel</span></a>
       </div>
     </div>
 
@@ -70,7 +70,7 @@
 
     <p class="lrp-note">
       <b>Score (0–100)</b> = task completion {{ $weights['completion'] }}% + on-time completion {{ $weights['on_time'] }}% + lead coverage {{ $weights['coverage'] }}% + call connect rate {{ $weights['connect'] }}%.
-      Only the parts that have data count. <b>Leads worked</b> = leads with a call, a task done or created, or a note/draft in the period.
+      Only the parts that have data count. <b>Leads worked</b> = leads with a call, a task done or created, or an email/LinkedIn draft in the period. <b>Not worked</b> = assigned leads with no call, completed task or draft yet.
       <b>Tasks</b> = tasks assigned to the user that are due in the period.
     </p>
 
@@ -131,7 +131,7 @@
               <td class="is-num is-sep"><a href="{{ $trackerUrl(['user_id' => $row['id']]) }}">{{ number_format($row['assigned']) }}</a>
                 @if($row['new_leads'])<span class="lrp-sub">+{{ $row['new_leads'] }} new</span>@endif</td>
               <td class="is-num lrp-good">{{ number_format($row['worked']) }}</td>
-              <td class="is-num">@if($row['untouched'])<a class="lrp-bad" href="{{ $trackerUrl(['user_id' => $row['id'], 'activity' => 'not_worked']) }}">{{ number_format($row['untouched']) }}</a>@else<span class="lrp-dim">0</span>@endif</td>
+              <td class="is-num">@if($row['untouched'])<a class="lrp-bad" href="{{ $trackerUrl(['user_id' => $row['id'], 'health' => 'not_started']) }}">{{ number_format($row['untouched']) }}</a>@else<span class="lrp-dim">0</span>@endif</td>
               <td class="is-num">{{ number_format($row['converted']) }}</td>
               <td class="is-num is-sep">{{ number_format($row['calls']) }}
                 @if($row['no_remark'])<span class="lrp-sub" title="Calls without a saved outcome">{{ $row['no_remark'] }} no remark</span>@endif</td>

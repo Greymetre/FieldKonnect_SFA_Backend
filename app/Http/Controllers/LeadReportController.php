@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\LeadPerformanceExport;
+use App\Exports\LeadTrackerExport;
 use App\Models\CallLog;
 use App\Models\Lead;
 use App\Models\LeadNote;
@@ -9,11 +11,13 @@ use App\Models\LeadOpportunity;
 use App\Models\LeadTask;
 use App\Models\Status;
 use App\Models\User;
+use App\Services\LeadTracker;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * Reports > User:
@@ -35,7 +39,7 @@ class LeadReportController extends Controller
     // Lead Emp Performance Report
     // =========================================================================
 
-    public function performance(Request $request)
+    public function performance(Request $request, LeadTracker $tracker)
     {
         $this->authorizeReport();
         [$from, $to] = $this->range($request, now()->startOfMonth());
@@ -56,16 +60,17 @@ class LeadReportController extends Controller
             ->selectRaw('SUM(CASE WHEN customer_id IS NOT NULL THEN 1 ELSE 0 END) as converted')
             ->groupBy('assign_to')->get()->keyBy('user_id');
 
-        // Assigned leads nobody has touched yet: no call, no completed task, no note.
-        $untouched = $this->untouched(clone $leadBase)->toBase()
+        // Assigned leads nobody has worked yet: no call, no completed task, no draft.
+        $untouched = $tracker->notStarted(clone $leadBase)->toBase()
             ->selectRaw('assign_to as user_id, COUNT(*) as total')->groupBy('assign_to')->pluck('total', 'user_id');
 
-        // ---- Leads worked in the period (any call, task done/created, note) ----
+        // ---- Leads worked in the period (call, task done/created, draft) ------
         $activity = DB::table('call_logs')->select('user_id', 'lead_id')
             ->whereNotNull('lead_id')->whereNull('call_management_entry_id')->whereBetween('started_at', [$from, $to])
             ->unionAll(DB::table('lead_tasks')->select('assigned_to as user_id', 'lead_id')->whereBetween('completed_at', [$from, $to]))
             ->unionAll(DB::table('lead_tasks')->select('created_by as user_id', 'lead_id')->whereBetween('created_at', [$from, $to]))
-            ->unionAll(DB::table('lead_notes')->select('created_by as user_id', 'lead_id')->whereBetween('created_at', [$from, $to]));
+            // Email / LinkedIn drafts (plain notes are skipped: import writes one on every lead).
+            ->unionAll(DB::table('lead_notes')->select('created_by as user_id', 'lead_id')->where('type', '!=', LeadNote::TYPE_NOTE)->whereBetween('created_at', [$from, $to]));
         $worked = $scope(DB::query()->fromSub($activity, 'activity')->whereNotNull('user_id')->whereNotNull('lead_id'), 'user_id')
             ->selectRaw('user_id, COUNT(DISTINCT lead_id) as total')->groupBy('user_id')->pluck('total', 'user_id');
 
@@ -110,7 +115,8 @@ class LeadReportController extends Controller
             ->selectRaw('user_id, MAX(started_at) as at')->groupBy('user_id')->pluck('at', 'user_id');
         $lastTask = $scope(LeadTask::query()->whereNotNull('completed_at'), 'assigned_to')->toBase()
             ->selectRaw('assigned_to as user_id, MAX(completed_at) as at')->groupBy('assigned_to')->pluck('at', 'user_id');
-        $lastNote = $scope(LeadNote::query(), 'created_by')->toBase()
+        // Drafts only: lead import writes a plain note on every lead.
+        $lastNote = $scope(LeadNote::query()->where('type', '!=', LeadNote::TYPE_NOTE), 'created_by')->toBase()
             ->selectRaw('created_by as user_id, MAX(created_at) as at')->groupBy('created_by')->pluck('at', 'user_id');
 
         // ---- One row per user ---------------------------------------------------
@@ -162,19 +168,13 @@ class LeadReportController extends Controller
             return $row + $this->score($row);
         })->sortByDesc(fn ($row) => [$row['score'] ?? -1, $row['worked']])->values();
 
-        if ($request->input('export') === 'csv') {
-            return $this->csv('lead-emp-performance-'.$from->format('Ymd').'-'.$to->format('Ymd').'.csv', [
-                'User', 'Role', 'Leads Assigned', 'New Leads (period)', 'Leads Worked (period)', 'Untouched Leads', 'Converted',
-                'Calls', 'Connected', 'Connect %', 'Talk Time', 'Leads Called', 'Calls Without Remark',
-                'Tasks Created', 'Tasks Due', 'Tasks Completed', 'Completed On Time', 'Pending', 'Overdue', 'Completion %',
-                'Follow-ups', 'Follow-ups Done', 'Notes', 'Drafts', 'Drafts Approved', 'Opportunities', 'Score', 'Grade', 'Last Activity',
-            ], $rows->map(fn ($r) => [
-                $r['name'], $r['role'], $r['assigned'], $r['new_leads'], $r['worked'], $r['untouched'], $r['converted'],
-                $r['calls'], $r['connected'], $r['connect_rate'] ?? '', $this->duration($r['talk_seconds']), $r['leads_called'], $r['no_remark'],
-                $r['tasks_created'], $r['tasks_due'], $r['tasks_completed'], $r['tasks_on_time'], $r['tasks_pending'], $r['tasks_overdue'], $r['completion_rate'] ?? '',
-                $r['follow_ups'], $r['follow_ups_done'], $r['notes'], $r['drafts'], $r['drafts_approved'], $r['opportunities'],
-                $r['score'] ?? '', $r['grade'], $r['last_activity'] ? Carbon::parse($r['last_activity'])->format('d-m-Y h:i A') : '',
-            ]));
+        if ($request->input('export')) {
+            $users = $this->filterUsers($teamIds)->pluck('name', 'id');
+
+            return Excel::download(
+                new LeadPerformanceExport($rows, $from, $to, $teamIds, $userId, self::WEIGHTS, array_filter([$userId ? 'User: '.($users[$userId] ?? $userId) : null])),
+                'lead-emp-performance-'.$from->format('Ymd').'-'.$to->format('Ymd').'.xlsx'
+            );
         }
 
         $totals = [
@@ -201,167 +201,86 @@ class LeadReportController extends Controller
     // Lead Tracker Report
     // =========================================================================
 
-    public function tracker(Request $request)
+    public function tracker(Request $request, LeadTracker $tracker)
     {
         $this->authorizeReport();
         $teamIds = $this->teamIds();
-        $userId = $this->userFilter($request, $teamIds);
+        $unassigned = $request->input('user_id') === 'unassigned';
+        $userId = $unassigned ? null : $this->userFilter($request, $teamIds);
         $from = $this->date($request->input('from'))?->startOfDay();
         $to = $this->date($request->input('to'))?->endOfDay();
         if ($from && $to && $from->gt($to)) {
             [$from, $to] = [$to->copy()->startOfDay(), $from->copy()->endOfDay()];
         }
         $dateBy = $request->input('date_by') === 'created' ? 'created' : 'activity';
-        $activityFilter = in_array($request->input('activity'), ['worked', 'not_worked', 'idle', 'overdue'], true) ? $request->input('activity') : null;
+        $health = array_key_exists((string) $request->input('health'), LeadTracker::HEALTH) ? $request->input('health') : null;
+        $sort = in_array($request->input('sort'), ['recent', 'overdue', 'company'], true) ? $request->input('sort') : null;
         $today = now()->toDateString();
-        $idleSince = now()->subDays(7);
 
-        $leads = Lead::query()
-            ->with(['assign_user:id,name', 'status_is:id,display_name,status_name'])
-            ->when($teamIds !== null, fn ($q) => $q->where(fn ($s) => $s->whereIn('assign_to', $teamIds)->orWhereIn('created_by', $teamIds)))
-            ->when($userId, fn ($q) => $q->where('assign_to', $userId))
-            ->when($request->input('assigned') === 'unassigned', fn ($q) => $q->whereNull('assign_to'))
-            ->when($request->input('assigned') === 'assigned', fn ($q) => $q->whereNotNull('assign_to'))
-            ->when($request->filled('status'), fn ($q) => $q->where('status', (int) $request->status))
+        $base = Lead::query()
+            ->when($teamIds !== null, fn ($q) => $q->where(fn ($s) => $s->whereIn('leads.assign_to', $teamIds)->orWhereIn('leads.created_by', $teamIds)))
+            ->when($userId, fn ($q) => $q->where('leads.assign_to', $userId))
+            ->when($unassigned, fn ($q) => $q->whereNull('leads.assign_to'))
+            ->when($request->filled('status'), fn ($q) => $q->where('leads.status', (int) $request->status))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $search = trim($request->search);
                 $q->where(fn ($s) => $s->where('company_name', 'like', "%{$search}%")->orWhere('external_lead_id', 'like', "%{$search}%"));
             });
 
-        // Date range: leads created in it, or leads that had any activity in it.
+        // Date range: leads created in it, or leads worked in it (call, task, draft).
         if ($from || $to) {
             $between = fn ($q, string $column) => $q
                 ->when($from, fn ($q) => $q->where($column, '>=', $from))
                 ->when($to, fn ($q) => $q->where($column, '<=', $to));
             if ($dateBy === 'created') {
-                $between($leads, 'leads.created_at');
+                $between($base, 'leads.created_at');
             } else {
-                $leads->where(fn ($s) => $s
+                $base->where(fn ($s) => $s
                     ->whereHas('callLogs', fn ($q) => $between($q, 'started_at'))
                     ->orWhereHas('tasks', fn ($q) => $between($q, 'completed_at'))
                     ->orWhereHas('tasks', fn ($q) => $between($q, 'created_at'))
-                    ->orWhereHas('notes', fn ($q) => $between($q, 'created_at'))
                     ->orWhereHas('drafts', fn ($q) => $between($q, 'created_at')));
             }
         }
 
-        if ($activityFilter === 'not_worked') {
-            $this->untouched($leads);
-        } elseif ($activityFilter === 'worked') {
-            $this->worked($leads);
-        } elseif ($activityFilter === 'idle') {
-            // Worked before, but nothing in the last 7 days.
-            $this->worked($leads);
-            $leads->whereDoesntHave('callLogs', fn ($q) => $q->where('started_at', '>=', $idleSince))
-                ->whereDoesntHave('tasks', fn ($q) => $q->where('completed_at', '>=', $idleSince))
-                ->whereDoesntHave('notes', fn ($q) => $q->where('created_at', '>=', $idleSince));
-        } elseif ($activityFilter === 'overdue') {
-            $leads->whereHas('tasks', fn ($q) => $q->where('status', '!=', 'completed')->where('date', '<', $today));
-        }
+        $query = $tracker->applyHealth(clone $base, $health);
 
-        // KPI strip (same filters, before paging).
-        $summaryBase = (clone $leads)->setEagerLoads([]);
-        $summary = [
-            'leads' => (clone $summaryBase)->count(),
-            'worked' => $this->worked(clone $summaryBase)->count(),
-            'untouched' => $this->untouched(clone $summaryBase)->count(),
-            'overdue' => (clone $summaryBase)->whereHas('tasks', fn ($q) => $q->where('status', '!=', 'completed')->where('date', '<', $today))->count(),
-            'converted' => (clone $summaryBase)->whereNotNull('customer_id')->count(),
-        ];
-
-        $leads->withCount([
-            'contacts',
-            'callLogs as calls_count',
-            'callLogs as connected_count' => fn ($q) => $q->whereNotNull('connected_at'),
-            'tasks as tasks_count',
-            'tasks as tasks_completed_count' => fn ($q) => $q->where('status', 'completed'),
-            'tasks as tasks_pending_count' => fn ($q) => $q->where('status', '!=', 'completed'),
-            'tasks as tasks_overdue_count' => fn ($q) => $q->where('status', '!=', 'completed')->where('date', '<', $today),
-            'tasks as follow_ups_count' => fn ($q) => $q->where('kind', LeadTask::KIND_FOLLOW_UP),
-            'notes as notes_count',
-            'drafts as drafts_count',
-            'opportunities',
-        ])
-            ->withMax('callLogs as last_call_at', 'started_at')
-            ->withMax('tasks as last_task_done_at', 'completed_at')
-            ->withMax('notes as last_note_at', 'created_at')
-            ->withMin(['tasks as next_task_date' => fn ($q) => $q->where('status', '!=', 'completed')], 'date');
-
-        $sort = $request->input('sort');
-        match ($sort) {
-            'calls' => $leads->orderByDesc('calls_count'),
-            'tasks' => $leads->orderByDesc('tasks_count'),
-            'overdue' => $leads->orderByDesc('tasks_overdue_count'),
-            'company' => $leads->orderBy('company_name'),
-            'recent' => $leads->orderByRaw("GREATEST(COALESCE(last_call_at, '1970-01-01'), COALESCE(last_task_done_at, '1970-01-01'), COALESCE(last_note_at, '1970-01-01')) DESC"),
-            default => $leads->orderByDesc('leads.id'),
-        };
-
-        $typeNames = Status::where('module', 'LeadStatus')->orderBy('id')->pluck('display_name', 'id');
-        $lastCallOutcome = fn (Lead $lead) => $lead->callLogs()->with('feedbackStatus:id,display_name,status_name,module')->latest('started_at')->first();
-
-        $mapRow = function (Lead $lead) use ($typeNames) {
-            $last = collect([$lead->last_call_at, $lead->last_task_done_at, $lead->last_note_at])->filter()->max();
-
-            return [
-                'id' => $lead->id,
-                'company' => $lead->company_name,
-                'code' => $lead->external_lead_id,
-                'assignee' => $lead->assign_user?->name,
-                'status' => (int) $lead->status === 0 ? 'Pending' : ($lead->status_is?->display_name ?? $typeNames[$lead->status] ?? '—'),
-                'source' => $lead->lead_source,
-                'converted' => (bool) $lead->customer_id,
-                'created_at' => $lead->created_at,
-                'contacts' => (int) $lead->contacts_count,
-                'calls' => (int) $lead->calls_count,
-                'connected' => (int) $lead->connected_count,
-                'tasks' => (int) $lead->tasks_count,
-                'tasks_completed' => (int) $lead->tasks_completed_count,
-                'tasks_pending' => (int) $lead->tasks_pending_count,
-                'tasks_overdue' => (int) $lead->tasks_overdue_count,
-                'follow_ups' => (int) $lead->follow_ups_count,
-                'notes' => (int) $lead->notes_count,
-                'drafts' => (int) $lead->drafts_count,
-                'opportunities' => (int) $lead->opportunities_count,
-                'next_task' => $lead->next_task_date,
-                'last_call_at' => $lead->last_call_at,
-                'last_activity' => $last ? Carbon::parse($last) : null,
-            ];
-        };
-
-        if ($request->input('export') === 'csv') {
-            $rows = $leads->limit(20000)->get()->map($mapRow);
-
-            return $this->csv('lead-tracker-'.now()->format('Ymd-His').'.csv', [
-                'Lead ID', 'Company', 'Assigned To', 'Lead Type', 'Source', 'Converted', 'Created',
-                'Contacts', 'Calls', 'Connected', 'Tasks', 'Tasks Completed', 'Tasks Pending', 'Tasks Overdue', 'Follow-ups',
-                'Notes', 'Drafts', 'Opportunities', 'Next Task Due', 'Last Call', 'Last Activity',
-            ], $rows->map(fn ($r) => [
-                $r['code'], $r['company'], $r['assignee'] ?? 'Unassigned', $r['status'], $r['source'], $r['converted'] ? 'Yes' : 'No',
-                $r['created_at']?->format('d-m-Y'),
-                $r['contacts'], $r['calls'], $r['connected'], $r['tasks'], $r['tasks_completed'], $r['tasks_pending'], $r['tasks_overdue'], $r['follow_ups'],
-                $r['notes'], $r['drafts'], $r['opportunities'],
-                $r['next_task'] ? Carbon::parse($r['next_task'])->format('d-m-Y') : '',
-                $r['last_call_at'] ? Carbon::parse($r['last_call_at'])->format('d-m-Y h:i A') : '',
-                $r['last_activity']?->format('d-m-Y h:i A') ?? '',
+        // ---- Excel export: every matching lead, grouped by assignee ----------
+        if ($request->input('export')) {
+            $ids = (clone $query)->orderBy('leads.assign_to')->orderBy('leads.company_name')->limit(5000)->pluck('leads.id')->all();
+            $users = $this->filterUsers($teamIds)->pluck('name', 'id');
+            $filterText = array_values(array_filter([
+                $unassigned ? 'Unassigned' : ($userId ? 'User: '.($users[$userId] ?? $userId) : null),
+                $health ? 'Health: '.LeadTracker::HEALTH[$health] : null,
+                $request->filled('status') ? 'Type: '.((int) $request->status === 0 ? 'Pending' : ($tracker->leadTypes()[(int) $request->status]->display_name ?? '')) : null,
+                $request->filled('search') ? 'Search: '.$request->search : null,
+                ($from || $to) ? ($dateBy === 'created' ? 'Created ' : 'Worked ').($from?->format('d M Y') ?? '…').' – '.($to?->format('d M Y') ?? '…') : null,
             ]));
+
+            return Excel::download(new LeadTrackerExport($ids, $filterText), 'lead-tracker-'.now()->format('Ymd-His').'.xlsx');
         }
 
-        $paginator = $leads->paginate(min(200, max(10, (int) $request->input('per_page', 50))))->withQueryString();
-        $rows = $paginator->getCollection()->map(function (Lead $lead) use ($mapRow, $lastCallOutcome) {
-            $row = $mapRow($lead);
-            $call = $row['calls'] ? $lastCallOutcome($lead) : null;
-            $row['last_outcome'] = $call?->feedbackStatus?->module === Status::MODULE_LEAD_CALL_FEEDBACK
-                ? ($call->feedbackStatus->display_name ?: $call->feedbackStatus->status_name)
-                : ($call ? ($call->connected_at ? 'Connected' : 'Not connected') : null);
+        $counts = $tracker->healthCounts($base);
 
-            return $row;
-        });
+        match ($sort) {
+            'recent' => $query->withMax('callLogs as last_call_at', 'started_at')
+                ->withMax('tasks as last_task_done_at', 'completed_at')
+                ->withMax('drafts as last_draft_at', 'created_at')
+                ->orderByRaw("GREATEST(COALESCE(last_call_at, '1970-01-01'), COALESCE(last_task_done_at, '1970-01-01'), COALESCE(last_draft_at, '1970-01-01')) DESC"),
+            'overdue' => $query->withMin(['tasks as oldest_due' => fn ($q) => $q->where('status', '!=', 'completed')->where('date', '<', $today)], 'date')
+                ->orderByRaw('oldest_due IS NULL')->orderBy('oldest_due'),
+            'company' => $query->orderBy('leads.company_name'),
+            default => $query->orderByDesc('leads.id'),
+        };
+
+        $paginator = $query->paginate(min(100, max(10, (int) $request->input('per_page', 25))))->withQueryString();
+        $rows = $tracker->load($paginator->getCollection())->map(fn (Lead $lead) => $tracker->build($lead));
 
         return view('reports.lead-reports.tracker', [
-            'rows' => $rows, 'paginator' => $paginator, 'summary' => $summary,
-            'from' => $from, 'to' => $to, 'dateBy' => $dateBy, 'activity' => $activityFilter,
-            'userId' => $userId, 'filterUsers' => $this->filterUsers($teamIds), 'types' => $typeNames,
+            'rows' => $rows, 'paginator' => $paginator, 'counts' => $counts, 'health' => $health, 'sort' => $sort,
+            'from' => $from, 'to' => $to, 'dateBy' => $dateBy, 'userId' => $userId, 'unassigned' => $unassigned,
+            'filterUsers' => $this->filterUsers($teamIds), 'types' => $tracker->leadTypes()->pluck('display_name', 'id'),
+            'stages' => LeadTracker::STAGES, 'healthLabels' => LeadTracker::HEALTH,
         ]);
     }
 
@@ -399,22 +318,6 @@ class LeadReportController extends Controller
             ->whereDoesntHave('roles', fn ($q) => $q->whereIn('id', config('constants.customer_roles')))
             ->when($teamIds !== null, fn ($q) => $q->whereIn('id', $teamIds))
             ->orderBy('name')->get(['id', 'name']);
-    }
-
-    /** Leads with any work done: a call, a completed task or a note/draft. */
-    private function worked($query)
-    {
-        return $query->where(fn ($s) => $s->has('callLogs')
-            ->orWhereHas('tasks', fn ($q) => $q->where('status', 'completed'))
-            ->orWhereExists(fn ($q) => $q->from('lead_notes')->whereColumn('lead_notes.lead_id', 'leads.id')->selectRaw('1')));
-    }
-
-    /** Leads nobody has worked on yet (opposite of worked()). */
-    private function untouched($query)
-    {
-        return $query->doesntHave('callLogs')
-            ->whereDoesntHave('tasks', fn ($q) => $q->where('status', 'completed'))
-            ->whereNotExists(fn ($q) => $q->from('lead_notes')->whereColumn('lead_notes.lead_id', 'leads.id')->selectRaw('1'));
     }
 
     /**
@@ -479,23 +382,5 @@ class LeadReportController extends Controller
         } catch (\Throwable $e) {
             return null;
         }
-    }
-
-    private function duration(int $seconds): string
-    {
-        return sprintf('%d:%02d:%02d', intdiv($seconds, 3600), intdiv($seconds % 3600, 60), $seconds % 60);
-    }
-
-    private function csv(string $filename, array $header, $rows)
-    {
-        return response()->streamDownload(function () use ($header, $rows) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel shows names correctly
-            fputcsv($out, $header);
-            foreach ($rows as $row) {
-                fputcsv($out, $row);
-            }
-            fclose($out);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 }
