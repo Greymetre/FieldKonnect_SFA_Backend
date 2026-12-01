@@ -71,7 +71,8 @@ return new class extends Migration
     public function down(): void
     {
         $files = collect(Storage::disk('local')->files(self::BACKUP_DIR))
-            ->filter(fn ($path) => str_starts_with(basename($path), self::BACKUP_PREFIX))
+            // Only this migration's files ("deleted-lead-calls-20261201-…"), not other migrations' backups.
+            ->filter(fn ($path) => preg_match('/^'.preg_quote(self::BACKUP_PREFIX, '/').'\d{8}-\d{6}\.json$/', basename($path)))
             ->sort()->values();
         if ($files->isEmpty()) {
             return;
