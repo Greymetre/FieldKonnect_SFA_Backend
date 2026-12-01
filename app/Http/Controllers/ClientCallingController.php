@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\TranscribeClientCallRecording;
+use App\Models\CallIssue;
 use App\Models\CallManagementEntry;
 use App\Models\ClientCallLog;
 use App\Models\Pincode;
@@ -94,6 +95,7 @@ class ClientCallingController extends Controller
             'city' => ['nullable', 'string', 'max:150'],
             'district' => ['nullable', 'string', 'max:150'],
             'state' => ['nullable', 'string', 'max:150'],
+            'mark_as_issue' => ['nullable', 'boolean'],
         ]);
         $status = Status::whereKey($validated['feedback_status_id'])
             ->where('module', Status::MODULE_CALL_MANAGEMENT_FEEDBACK)->where('active', 'Y')->firstOrFail();
@@ -134,6 +136,10 @@ class ClientCallingController extends Controller
             }
             if ($feedbackOutcome) $entryUpdates['status'] = $feedbackOutcome;
             CallManagementEntry::whereKey($clientCallLog->call_management_entry_id)->update($entryUpdates);
+
+            if (! empty($validated['mark_as_issue'])) {
+                CallIssue::raiseFromCall($clientCallLog, $status, trim($validated['message']));
+            }
         });
 
         return response()->json(['success' => true, 'message' => 'Client call record saved successfully.', 'data' => ['queue_removed' => $feedbackOutcome !== null, 'entry_status' => $feedbackOutcome ?: 'assigned', 'follow_up_date' => $isFollowUp ? $validated['follow_up_date'] : null]]);

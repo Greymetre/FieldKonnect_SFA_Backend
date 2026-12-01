@@ -7,6 +7,7 @@ use App\Exports\CallManagementEntryTemplate;
 use App\Exports\CustomerCallHistoryExport;
 use App\Imports\CallManagementEntryImport;
 use App\Jobs\TranscribeCallRecording;
+use App\Models\CallIssue;
 use App\Models\CallManagementEntry;
 use App\Models\CallLog;
 use App\Models\ClientCallLog;
@@ -1000,6 +1001,7 @@ class CallManagementController extends Controller
             'city' => ['nullable', 'string', 'max:150'],
             'district' => ['nullable', 'string', 'max:150'],
             'state' => ['nullable', 'string', 'max:150'],
+            'mark_as_issue' => ['nullable', 'boolean'],
         ]);
         $status = Status::query()
             ->whereKey($validated['feedback_status_id'])
@@ -1055,6 +1057,10 @@ class CallManagementController extends Controller
             if ($feedbackOutcome) $entryUpdates['status'] = $feedbackOutcome;
 
             CallManagementEntry::whereKey($callLog->call_management_entry_id)->update($entryUpdates);
+
+            if (! empty($validated['mark_as_issue'])) {
+                CallIssue::raiseFromCall($callLog, $status, trim($validated['message']));
+            }
         });
 
         return response()->json([

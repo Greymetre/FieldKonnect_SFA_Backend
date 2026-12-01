@@ -107,6 +107,7 @@ use App\Http\Controllers\TaxInvoiceController;
 use App\Http\Controllers\CustomerCustomFieldController;
 use App\Http\Controllers\CustomerProcessController;
 use App\Http\Controllers\LeadCallLogController;
+use App\Http\Controllers\CallIssueController;
 use App\Http\Controllers\CallManagementController;
 use App\Http\Controllers\ClientCallingController;
 use App\Models\CustomerCustomField;
@@ -1439,6 +1440,9 @@ Route::post('ajax/user-cities-by-district', [TourController::class, 'ajaxUserCit
     Route::post('customer-calling/crm-call/{callLog}/event', [CallManagementController::class, 'updateCrmCallEvent'])->name('customer-calling.crm-event');
     Route::get('customer-calling/call-status/{callLog}', [CallManagementController::class, 'customerCallStatus'])->name('customer-calling.call-status');
     Route::post('customer-calling/call-feedback/{callLog}', [CallManagementController::class, 'saveCustomerCallFeedback'])->name('customer-calling.call-feedback');
+    Route::get('calling-issues', [CallIssueController::class, 'index'])->name('calling-issues.index');
+    Route::get('calling-issues/export', [CallIssueController::class, 'export'])->name('calling-issues.export');
+    Route::post('calling-issues/{callIssue}/status', [CallIssueController::class, 'updateStatus'])->name('calling-issues.status');
     Route::get('customer-call-history', [CallManagementController::class, 'customerCallHistory'])->name('customer-call-history.index');
     Route::get('customer-call-history/export', [CallManagementController::class, 'exportCustomerCallHistory'])->name('customer-call-history.export');
     Route::get('customer-call-history/{callLog}', [CallManagementController::class, 'customerCallHistoryDetail'])->name('customer-call-history.show');

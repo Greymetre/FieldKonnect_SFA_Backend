@@ -1952,7 +1952,7 @@
                         @endif
                         @if(auth()->user()->can('call_management_access') || auth()->user()->can('call_management_dashboard_access'))
                         <li class="fk-menu-section"><span>Call Management</span></li>
-                        <li class="nav-link {{ request()->routeIs('call-management.dashboard', 'customer-calling.*', 'customer-call-history.*') ? 'active' : '' }}">
+                        <li class="nav-link {{ request()->routeIs('call-management.dashboard', 'customer-calling.*', 'customer-call-history.*', 'calling-issues.*') ? 'active' : '' }}">
                             <a class="collapsed hoveradd" data-toggle="collapse" href="#callManagementMenu" aria-expanded="false">
                                 <i class="material-icons icon">headset_mic</i>
                                 <span>Call Management</span>
@@ -1982,6 +1982,13 @@
                                             <i class="material-icons icon">history</i>
                                             <span>Call History</span>
                                             <div class="d-none mobile_hide">Call History</div>
+                                        </a>
+                                    </li>
+                                    <li class="nav-link-btn {{ request()->routeIs('calling-issues.*') ? 'active' : '' }}">
+                                        <a class="hoveradd2" href="{{ route('calling-issues.index') }}">
+                                            <i class="material-icons icon">report_problem</i>
+                                            <span>Calling Issues</span>
+                                            <div class="d-none mobile_hide">Calling Issues</div>
                                         </a>
                                     </li>
                                     @endif

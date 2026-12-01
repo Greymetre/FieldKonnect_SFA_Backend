@@ -188,6 +188,11 @@
         .call-ended-field select,.call-ended-field textarea { width:100%;border:1px solid rgba(85,126,218,.38);border-radius:11px;outline:0;background:#081a3e;color:#dce7ff;font-size:14px; }
         .call-ended-field select { height:45px;padding:0 13px; }
         .call-ended-field textarea { min-height:120px;padding:13px;resize:vertical; }
+        .call-issue-check { display:flex;align-items:flex-start;gap:11px;margin:0 0 17px;padding:12px 14px;border:1px solid rgba(248,113,113,.32);border-radius:11px;background:rgba(248,113,113,.06);cursor:pointer; }
+        .call-issue-check input { flex:none;width:18px;height:18px;margin:2px 0 0;accent-color:#f87171;cursor:pointer; }
+        .call-issue-check strong { display:block;color:#fca5a5;font-size:13px;font-weight:800; }
+        .call-issue-check small { display:block;margin-top:3px;color:#8193c2;font-size:12px; }
+        .call-issue-check:has(input:checked) { border-color:rgba(248,113,113,.7);background:rgba(248,113,113,.12); }
         .call-ended-field[hidden] { display:none; }
         .call-ended-save { width:100%;height:45px;border:0;border-radius:11px;background:linear-gradient(135deg,#2bd1e8,#62baf7);color:#061329;font-size:14px;font-weight:800; }
         .call-ended-error { display:none;margin-bottom:12px;color:#fca5a5;font-size:12px; }
@@ -621,6 +626,10 @@
                             <input id="callFollowUpDate" name="follow_up_date" type="date" min="{{ now()->format('Y-m-d') }}" style="width:100%;height:45px;padding:0 13px;border:1px solid rgba(85,126,218,.38);border-radius:11px;outline:0;background:#081a3e;color:#dce7ff;font-size:14px;">
                         </div>
                         <div class="call-ended-field"><label for="callFeedbackMessage">Notes *</label><textarea id="callFeedbackMessage" name="message" maxlength="1000" placeholder="Write the discussion and next action here..." required></textarea></div>
+                        <label class="call-issue-check" for="callMarkAsIssue">
+                            <input id="callMarkAsIssue" name="mark_as_issue" type="checkbox" value="1">
+                            <span><strong>Mark this remark as an issue</strong><small>Creates a task in Call Management › Calling Issues</small></span>
+                        </label>
                         <button class="call-ended-save" id="saveCallFeedback" type="submit">Save Call Record</button>
                     </section>
                 </div>
