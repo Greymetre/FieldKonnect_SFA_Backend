@@ -1115,6 +1115,24 @@
             font-size: 16px;
         }
 
+        /* WhatsApp */
+        .lead-detail-page .wa-icon { width: 16px; height: 16px; flex: 0 0 16px; }
+        .lead-detail-page .contact-icon-btn.contact-wa-btn { color: #25d366 !important; border-color: rgba(37, 211, 102, .45); background: rgba(37, 211, 102, .1); }
+        .lead-detail-page .contact-icon-btn.contact-wa-btn:hover { background: rgba(37, 211, 102, .2); border-color: #25d366; }
+        .lead-detail-page .lead-meta li.lead-wa-pill { border-color: rgba(37, 211, 102, .45); background: rgba(37, 211, 102, .1); }
+        .lead-detail-page .lead-meta li.lead-wa-pill a, .lead-detail-page .lead-wa-menu summary { color: #25d366 !important; text-decoration: none !important; }
+        .lead-detail-page .lead-wa-menu { position: relative; }
+        .lead-detail-page .lead-wa-menu details { position: relative; }
+        .lead-detail-page .lead-wa-menu summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; }
+        .lead-detail-page .lead-wa-menu summary::-webkit-details-marker { display: none; }
+        .lead-detail-page .lead-wa-menu summary i { font-size: 16px; }
+        .lead-detail-page .lead-wa-list { position: absolute; top: calc(100% + 10px); left: -12px; z-index: 50; min-width: 240px; padding: 6px; border: 1px solid var(--fk-list-border-strong); border-radius: 12px; background: var(--fk-list-panel, #0b1230); box-shadow: 0 12px 30px rgba(0, 0, 0, .4); }
+        .lead-detail-page .lead-wa-list a { display: flex !important; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: #25d366 !important; text-decoration: none !important; }
+        .lead-detail-page .lead-wa-list a:hover { background: rgba(37, 211, 102, .12); }
+        .lead-detail-page .lead-wa-list a span { display: flex; flex-direction: column; line-height: 1.3; }
+        .lead-detail-page .lead-wa-list b { font-size: 13px; color: var(--fk-list-heading, #fff); }
+        .lead-detail-page .lead-wa-list small { font-size: 12px; color: var(--fk-list-muted); }
+
         .lead-detail-page .lead-empty {
             margin: 4px 0;
             padding: 14px 0;
@@ -2168,7 +2186,52 @@
                 @if($address_data)
                 <p class="lead-address"><i class="material-icons">place</i> {{ $address_data }}</p>
                 @endif
+                @php
+                    // WhatsApp chat link for a phone number (10-digit Indian numbers get +91),
+                    // with "Hi <name>," already typed in the message box.
+                    $waLink = function ($phone, $name = null) {
+                        $raw = trim((string) $phone);
+                        $digits = preg_replace('/\D+/', '', $raw);
+                        if (strlen($digits) < 8) {
+                            return null;
+                        }
+                        if (str_starts_with($raw, '+')) {
+                            // already has a country code
+                        } elseif (str_starts_with($digits, '00')) {
+                            $digits = substr($digits, 2);
+                        } elseif (strlen($digits) === 10) {
+                            $digits = '91'.$digits;
+                        } elseif (strlen($digits) === 11 && str_starts_with($digits, '0')) {
+                            $digits = '91'.substr($digits, 1);
+                        }
+
+                        $name = trim(preg_replace('/\s+/', ' ', (string) $name));
+
+                        return 'https://wa.me/'.$digits.'?text='.rawurlencode($name !== '' ? 'Hi '.$name.',' : 'Hi,');
+                    };
+                    $waIcon = '<svg class="wa-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>';
+                    $waContacts = $lead_contacts->map(fn ($contact) => ['contact' => $contact, 'url' => $waLink($contact->phone_number, $contact->name)])->filter(fn ($item) => $item['url'])->values();
+                @endphp
                 <ul class="lead-meta">
+                    @if($waContacts->count() === 1)
+                    <li class="lead-wa-pill">
+                        <a href="{{ $waContacts[0]['url'] }}" target="_blank" rel="noopener noreferrer" title="WhatsApp {{ $waContacts[0]['contact']->name }}">{!! $waIcon !!} <span>WhatsApp</span></a>
+                    </li>
+                    @elseif($waContacts->count() > 1)
+                    <li class="lead-wa-pill lead-wa-menu">
+                        <details>
+                            <summary>{!! $waIcon !!} <span>WhatsApp ({{ $waContacts->count() }})</span> <i class="material-icons">expand_more</i></summary>
+                            <div class="lead-wa-list">
+                                @foreach($waContacts as $item)
+                                <a href="{{ $item['url'] }}" target="_blank" rel="noopener noreferrer">
+                                    {!! $waIcon !!}
+                                    <span><b>{{ $item['contact']->name ?: 'Contact' }}</b><small>{{ $item['contact']->phone_number }}</small></span>
+                                </a>
+                                @endforeach
+                            </div>
+                        </details>
+                    </li>
+                    @endif
                     @if($lead_contacts[0]->phone_number ?? '')
                     <li>
                         <a href="tel:{{ $lead_contacts[0]->phone_number }}"><i class="material-icons">call</i> <span>{{ $lead_contacts[0]->phone_number }}</span></a>
@@ -2523,6 +2586,9 @@ action="{{ route('lead-contacts.store') }}" class="form-horizontal contact-task-
                 data-contact-name="{{ $lead_contact->name }}"
                 data-contact-phone="{{ $lead_contact->phone_number }}"
                 title="Call {{ $lead_contact->phone_number }}" data-toggle="tooltip"><i class="material-icons">call</i></button>
+            @if($waUrl = $waLink($lead_contact->phone_number, $lead_contact->name))
+            <a href="{{ $waUrl }}" target="_blank" rel="noopener noreferrer" class="contact-icon-btn contact-wa-btn" title="WhatsApp {{ $lead_contact->phone_number }}" data-toggle="tooltip">{!! $waIcon !!}</a>
+            @endif
             @endif
             <button type="button" class="contact-icon-btn contact-icon-muted" onclick="editContact('{{$lead_contact}}')" title="Edit contact" data-toggle="tooltip"><i class="material-icons">edit</i></button>
             <form action="{{ route('lead-contacts.destroy', $lead_contact->id) }}" method="POST" class="d-inline-flex m-0" onsubmit="return confirm('Do you really want to delete?')">
@@ -4458,5 +4524,13 @@ function activateNotesTab() {
         $('#filePreviewBody').empty();
     });
 
+</script>
+<script>
+    // Close the WhatsApp contact list when clicking elsewhere or picking a contact.
+    document.addEventListener('click', function (event) {
+        document.querySelectorAll('.lead-wa-menu details[open]').forEach(function (menu) {
+            if (!menu.contains(event.target) || event.target.closest('.lead-wa-list a')) menu.removeAttribute('open');
+        });
+    });
 </script>
 </x-app-layout>
