@@ -62,7 +62,133 @@ class RolesController extends Controller
                     ->rawColumns(['action','added_by'])
                     ->make(true);
         }
-        return view('roles.index');
+        return view('roles.manager', $this->managerData($request));
+    }
+
+    /** Guard every role / permission in this app uses (see User::$guard_name). */
+    private const GUARD = 'users';
+
+    /** Permission name suffix => grid column. */
+    private const ACTIONS = [
+        'access' => 'view', 'view' => 'view', 'create' => 'create', 'edit' => 'edit', 'show' => 'show',
+        'delete' => 'delete', 'active' => 'active', 'upload' => 'upload', 'download' => 'download', 'template' => 'template',
+    ];
+
+    /** Data for the Roles & Permissions screen. */
+    private function managerData(Request $request): array
+    {
+        $isSuperadmin = auth()->user()->hasRole('superadmin');
+        $permissions = Permission::where('guard_name', self::GUARD)->orderBy('name')->get(['id', 'name']);
+        $userCounts = DB::table('model_has_roles')->selectRaw('role_id, COUNT(*) as total')->groupBy('role_id')->pluck('total', 'role_id');
+        $roles = Role::with('permissions:id')
+            ->where('guard_name', self::GUARD)
+            ->when(! $isSuperadmin, fn ($q) => $q->where('id', '>', 1)->where('name', '!=', 'superadmin'))
+            ->orderBy('id')->get()
+            ->map(fn (Role $role) => [
+                'id' => $role->id,
+                'name' => $role->name,
+                'permissions' => $role->permissions->pluck('id')->map(fn ($id) => (int) $id)->values(),
+                'users' => (int) ($userCounts[$role->id] ?? 0),
+                'protected' => $role->id === 1 || strtolower($role->name) === 'superadmin',
+            ])->values();
+
+        return [
+            'modules' => $this->permissionModules($permissions),
+            'permissionCount' => $permissions->count(),
+            'roles' => $roles,
+            'selectedRole' => (int) $request->input('role') ?: ($roles->firstWhere('protected', false)['id'] ?? $roles->first()['id'] ?? null),
+            'can' => [
+                'edit' => auth()->user()->can('role_edit'),
+                'create' => auth()->user()->can('role_create'),
+                'delete' => auth()->user()->can('role_delete'),
+                'superadmin' => $isSuperadmin,
+            ],
+        ];
+    }
+
+    /**
+     * Group permission names into grid rows:
+     *   "lead_task_create" => module "lead_task", column "create".
+     * Names without a known action go to the "Other" column of the longest
+     * matching module ("lead_task_close" => Lead Task / close), else to a
+     * "Reports" row (…_report) or a row of their own.
+     */
+    private function permissionModules($permissions): array
+    {
+        $modules = [];
+        $leftover = [];
+        foreach ($permissions as $permission) {
+            $name = $permission->name;
+            $pos = strrpos($name, '_');
+            $suffix = $pos !== false ? substr($name, $pos + 1) : null;
+            $column = $suffix !== null ? (self::ACTIONS[$suffix] ?? null) : null;
+            if ($column) {
+                $key = substr($name, 0, $pos);
+                // "x_view" next to "x_access": keep it, but as an extra.
+                if (isset($modules[$key]['actions'][$column])) {
+                    $modules[$key]['other'][] = ['id' => $permission->id, 'label' => $suffix, 'name' => $name];
+                } else {
+                    $modules[$key]['actions'][$column] = ['id' => $permission->id, 'name' => $name];
+                }
+            } else {
+                $leftover[] = $permission;
+            }
+        }
+
+        $keys = array_keys($modules);
+        usort($keys, fn ($a, $b) => strlen($b) <=> strlen($a));
+        foreach ($leftover as $permission) {
+            $name = $permission->name;
+            $owner = collect($keys)->first(fn ($key) => str_starts_with($name, $key.'_'));
+            if ($owner) {
+                $modules[$owner]['other'][] = ['id' => $permission->id, 'label' => str_replace('_', ' ', substr($name, strlen($owner) + 1)), 'name' => $name];
+            } elseif (str_contains($name, 'report')) {
+                $modules['__reports']['other'][] = ['id' => $permission->id, 'label' => str_replace('_', ' ', $name), 'name' => $name];
+            } else {
+                $modules[$name]['other'][] = ['id' => $permission->id, 'label' => 'allow', 'name' => $name];
+            }
+        }
+
+        $rows = [];
+        foreach ($modules as $key => $module) {
+            $rows[] = [
+                'key' => $key,
+                'label' => $key === '__reports' ? 'Reports (other)' : ucwords(str_replace(['_', '-'], ' ', $key)),
+                'actions' => $module['actions'] ?? (object) [],
+                'other' => $module['other'] ?? [],
+            ];
+        }
+        usort($rows, fn ($a, $b) => strcasecmp($a['label'], $b['label']));
+
+        return $rows;
+    }
+
+    /** Save one role from the Roles & Permissions screen: name + permissions. */
+    public function updatePermissions(Request $request, Role $role)
+    {
+        abort_if(Gate::denies('role_edit'), Response::HTTP_FORBIDDEN, '403 Forbidden');
+        $protected = $role->id === 1 || strtolower($role->name) === 'superadmin';
+        abort_if($protected && ! auth()->user()->hasRole('superadmin'), Response::HTTP_FORBIDDEN, 'Only a superadmin can change this role.');
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100', \Illuminate\Validation\Rule::unique('roles', 'name')->where('guard_name', $role->guard_name)->ignore($role->id)],
+            'permissions' => ['array'],
+            'permissions.*' => ['integer'],
+        ]);
+        $ids = Permission::where('guard_name', $role->guard_name)->whereIn('id', $data['permissions'] ?? [])->pluck('id');
+
+        DB::transaction(function () use ($role, $data, $ids, $protected) {
+            if (! $protected) {
+                $role->update(['name' => trim($data['name'])]);
+            }
+            $role->permissions()->sync($ids);
+        });
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return response()->json([
+            'message' => 'Permissions saved for '.$role->name.'.',
+            'role' => ['id' => $role->id, 'name' => $role->name, 'permissions' => $ids->map(fn ($id) => (int) $id)->values()],
+        ]);
     }
 
     public function create()
@@ -80,25 +206,29 @@ class RolesController extends Controller
                             // return view('roles.create', compact('permissions'));
 
 
-            $permissions = Permission::all();   // full permission objects
-    $roles = Role::with('permissions')->get(); // roles + permissions
-
-    return view('roles.create', compact('permissions', 'roles'));
+        return redirect()->route('roles.index');
 
     }
 
     public function store(Request $request)
 {
-    $request->validate([
-        'name' => 'required|unique:roles,name'
-    ]);
+        abort_if(Gate::denies('role_create'), Response::HTTP_FORBIDDEN, '403 Forbidden');
+        $request->validate([
+            'name' => ['required', 'string', 'max:100', \Illuminate\Validation\Rule::unique('roles', 'name')->where('guard_name', self::GUARD)],
+        ]);
 
-    Role::create([
-        'name' => $request->name,
-        'guard_name' => 'web'
-    ]);
+        // Same guard as the users (User::$guard_name), so permissions can be attached.
+        $role = Role::create(['name' => trim($request->name), 'guard_name' => self::GUARD]);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 
-    return back()->with('success', 'Role created successfully');
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Role created.',
+                'role' => ['id' => $role->id, 'name' => $role->name, 'permissions' => [], 'users' => 0, 'protected' => false],
+            ]);
+        }
+
+        return redirect()->route('roles.index', ['role' => $role->id])->with('success', 'Role created successfully');
 }
 
 
@@ -113,10 +243,7 @@ class RolesController extends Controller
         // {
         //     $permissions = Permission::whereIn('id',Auth::user()->getAllPermissions()->pluck('id'))->pluck('name', 'id');
         // }
-        $permissions = Permission::pluck('name', 'id');
-        $role->load('permissions');
-
-        return view('roles.edit', compact('permissions', 'role'));
+        return redirect()->route('roles.index', ['role' => $role->id]);
     }
     public function update(Request $request, Role $role)
     {
@@ -143,9 +270,20 @@ class RolesController extends Controller
     {
         abort_if(Gate::denies('role_delete'), Response::HTTP_FORBIDDEN, '403 Forbidden');
 
-        $role->delete();
+        $users = DB::table('model_has_roles')->where('role_id', $role->id)->count();
+        $error = match (true) {
+            $role->id === 1 || strtolower($role->name) === 'superadmin' => 'The superadmin role cannot be removed.',
+            $users > 0 => 'This role is given to '.$users.' '.($users === 1 ? 'user' : 'users').'. Move them to another role first.',
+            default => null,
+        };
+        if ($error) {
+            return request()->expectsJson() ? response()->json(['message' => $error], 422) : back()->with('error', $error);
+        }
 
-        return back();
+        $role->delete();
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return request()->expectsJson() ? response()->json(['message' => 'Role removed.']) : back();
 
     }
 
@@ -181,6 +319,7 @@ class RolesController extends Controller
     }
     public function savePermissions(Request $request)
 {
+    abort_if(Gate::denies('role_edit'), Response::HTTP_FORBIDDEN, '403 Forbidden');
     // permissions[role_id] => [permission_ids]
     foreach ($request->permissions as $roleId => $permissionIds) {
         $role = Role::find($roleId);

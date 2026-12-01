@@ -460,6 +460,7 @@ Route::group(['middleware' => ['auth', 'resource.permission']], function () {
 
     // Roles
     Route::delete('roles/destroy', [RolesController::class, 'massDestroy'])->name('roles.massDestroy');
+    Route::put('roles/{role}/permissions', [RolesController::class, 'updatePermissions'])->name('roles.permissions.update');
     Route::resource('roles', RolesController::class);
     Route::any('roles-download', [RolesController::class, 'download'])->name('roles.download');
     Route::any('roles-template', [RolesController::class, 'template'])->name('roles.template');
