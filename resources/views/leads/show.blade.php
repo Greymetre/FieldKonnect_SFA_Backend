@@ -2189,7 +2189,7 @@
                 @php
                     // WhatsApp chat link for a phone number (10-digit Indian numbers get +91),
                     // with a formal greeting from the signed-in agent already typed in the message box.
-                    $waLink = function ($phone, $name = null) {
+                    $waLink = function ($phone, $name = null) use ($lead) {
                         $raw = trim((string) $phone);
                         $digits = preg_replace('/\D+/', '', $raw);
                         if (strlen($digits) < 8) {
