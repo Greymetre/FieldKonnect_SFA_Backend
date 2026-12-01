@@ -84,4 +84,9 @@ return [
         'maps_api_key' => 'AIzaSyAVSDwHbKULnZa93kYpYINTqX4eaWy9q18',
     ],
 
+    // Lead detail > WhatsApp: "Hi <contact>, this side <agent> from <company>."
+    'whatsapp' => [
+        'company_name' => env('WHATSAPP_COMPANY_NAME', 'Greymetre Infotech Pvt. Ltd.'),
+    ],
+
 ];
