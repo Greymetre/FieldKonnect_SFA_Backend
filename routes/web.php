@@ -275,6 +275,7 @@ Route::group(['middleware' => ['auth', 'resource.permission']], function () {
 
 
     // LeadNotesController Management
+    Route::post('lead-notes/{leadNote}/sent', [LeadNotesController::class, 'markSent'])->name('lead-notes.sent');
     Route::resource('lead-notes', LeadNotesController::class);
 
     //OPPORTUNITIES STATUS

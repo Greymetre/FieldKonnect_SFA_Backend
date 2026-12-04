@@ -279,12 +279,39 @@ class LeadDashboardController extends Controller
                 'total' => $feedbackCount, 'url' => $feedbackCount === 1 ? ($feedbackDrafts->first()['url'] ?? '#ldbFeedback') : '#ldbFeedback'];
         }
 
+        // ---- The signed-in agent's approved drafts not marked as sent yet
+        $approvedQuery = LeadNote::whereIn('type', [LeadNote::TYPE_EMAIL, LeadNote::TYPE_LINKEDIN])
+            ->where('created_by', Auth::id())
+            ->whereNotNull('approved_at')
+            ->whereNull('sent_at');
+        $approvedCount = (clone $approvedQuery)->count();
+        $approvedDrafts = $approvedQuery->with(['lead:id,company_name,external_lead_id', 'contact:id,name', 'approvedby:id,name'])
+            ->orderByDesc('approved_at')->limit(8)->get()
+            ->map(function (LeadNote $draft) {
+                $tab = $draft->type === LeadNote::TYPE_LINKEDIN ? 'linkedin-drafts' : 'email-drafts';
+
+                return [
+                    'id' => $draft->id,
+                    'type' => $draft->type === LeadNote::TYPE_LINKEDIN ? 'LinkedIn' : 'Email',
+                    'company' => $draft->lead?->company_name ?: 'Lead',
+                    'lead_code' => $draft->lead?->external_lead_id,
+                    'contact' => $draft->contact?->name,
+                    'by' => $draft->approvedby?->name,
+                    'at' => $draft->approved_at?->diffForHumans(),
+                    'url' => $draft->lead_id ? route('leads.show', $draft->lead_id).'?'.http_build_query(['tab' => $tab, 'draft' => $draft->id]) : null,
+                ];
+            });
+        if ($approvedCount > 0) {
+            $actions[] = ['icon' => 'task_alt', 'tone' => 'good', 'label' => 'Drafts approved', 'hint' => 'Ready to send to the contact',
+                'total' => $approvedCount, 'url' => $approvedCount === 1 ? ($approvedDrafts->first()['url'] ?? '#ldbApproved') : '#ldbApproved'];
+        }
+
         // ---- Recent calls ------------------------------------------------------
         $recentCalls = (clone $calls)->with(['user:id,name', 'lead:id,company_name', 'contact:id,name', 'feedbackStatus:id,display_name,status_name,module'])
             ->orderByDesc('started_at')->limit(5)->get();
 
         return view('lead-dashboard.index', compact(
-            'previous', 'todayStats', 'funnel', 'actions', 'feedbackCount', 'feedbackDrafts', 'recentCalls', 'outcomeTones',
+            'previous', 'todayStats', 'funnel', 'actions', 'feedbackCount', 'feedbackDrafts', 'approvedCount', 'approvedDrafts', 'recentCalls', 'outcomeTones',
             'users', 'userId', 'from', 'to',
             'totalLeads', 'newLeads', 'convertedLeads', 'callsMade', 'callsConnected', 'talkSeconds',
             'openTasks', 'overdueTasks', 'pendingDrafts',

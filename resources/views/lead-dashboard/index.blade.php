@@ -206,6 +206,14 @@
     .ldb-feedback-meta { display: block; margin-top: 3px; font-size: 11.5px; color: var(--fk-list-muted); }
     .ldb-feedback-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 8px 0 6px; font-size: 13px; color: var(--fk-list-text); }
     .ldb-feedback-go { font-size: 12px; font-weight: 600; color: #fb923c; }
+    .ldb-feedback-item.is-approved { border-left-color: #10b981; background: rgba(16, 185, 129, .07); }
+    .ldb-feedback-item.is-approved:hover { background: rgba(16, 185, 129, .13); }
+    .ldb-feedback-item.is-approved .ldb-feedback-go { color: #10b981; text-decoration: none; }
+    .ldb-approved-link { display: block; text-decoration: none !important; }
+    .ldb-approved-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+    .ldb-mark-sent { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid rgba(16, 185, 129, .45); border-radius: 8px; background: transparent; color: #10b981; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .ldb-mark-sent:hover { background: rgba(16, 185, 129, .15); }
+    .ldb-mark-sent .material-icons { font-size: 15px; }
     @media (max-width: 1199px) { .ldb-span-8, .ldb-span-6, .ldb-span-4 { grid-column: span 12; } }
     @media (max-width: 575px) { .ldb-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ldb-range { margin-left: 0; } .ldb-donut-wrap { flex-direction: column; } }
   </style>
@@ -281,6 +289,41 @@
         </div>
         @if($feedbackCount > $feedbackDrafts->count())
         <p class="ldb-feedback-meta" style="margin-top:10px">Showing the latest {{ $feedbackDrafts->count() }} of {{ $feedbackCount }}.</p>
+        @endif
+      </div>
+    </div>
+    @endif
+
+    {{-- The agent's drafts approved recently: each opens the lead's draft so it can be sent. --}}
+    @if($approvedCount > 0)
+    <div class="ldb-panel" id="ldbApproved" style="margin-bottom:14px">
+      <div class="ldb-card-head">
+        <h3><span class="material-icons" style="color:#10b981">task_alt</span>Drafts approved ({{ number_format($approvedCount) }})</h3>
+        <small>Send them to the contact, then mark them as sent</small>
+      </div>
+      <div class="ldb-card-body">
+        <div class="ldb-feedback-list">
+          @foreach($approvedDrafts as $item)
+          <div class="ldb-feedback-item is-approved">
+            <a class="ldb-approved-link" href="{{ $item['url'] ?? '#' }}">
+              <span class="ldb-feedback-top">
+                <strong>{{ $item['company'] }}{{ $item['lead_code'] ? ' · '.$item['lead_code'] : '' }}</strong>
+                <span class="ldb-tag is-good">{{ $item['type'] }}</span>
+              </span>
+              <span class="ldb-feedback-meta">{{ $item['contact'] ? 'For '.$item['contact'].' · ' : '' }}Approved by {{ $item['by'] ?: 'Approver' }} · {{ $item['at'] }}</span>
+            </a>
+            <span class="ldb-approved-actions">
+              <a class="ldb-feedback-go" href="{{ $item['url'] ?? '#' }}">Open draft &rarr;</a>
+              <form method="POST" action="{{ route('lead-notes.sent', $item['id']) }}" class="m-0" onsubmit="return confirm('Mark this draft as sent?')">
+                @csrf
+                <button type="submit" class="ldb-mark-sent"><span class="material-icons">done_all</span> Mark as sent</button>
+              </form>
+            </span>
+          </div>
+          @endforeach
+        </div>
+        @if($approvedCount > $approvedDrafts->count())
+        <p class="ldb-feedback-meta" style="margin-top:10px">Showing the latest {{ $approvedDrafts->count() }} of {{ $approvedCount }}.</p>
         @endif
       </div>
     </div>

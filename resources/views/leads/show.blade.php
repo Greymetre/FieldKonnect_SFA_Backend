@@ -1775,6 +1775,10 @@
 
         .lead-detail-page .draft-status i { font-size: 13px; }
         .lead-detail-page .draft-status.is-approved { color: #10b981; background: rgba(16, 185, 129, .13); }
+        .lead-detail-page .draft-status.is-sent { color: #38bdf8; background: rgba(56, 189, 248, .13); }
+        .lead-detail-page .draft-mark-sent { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: 1px solid rgba(16, 185, 129, .45); border-radius: 8px; background: transparent; color: #10b981; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+        .lead-detail-page .draft-mark-sent:hover { background: rgba(16, 185, 129, .15); }
+        .lead-detail-page .draft-mark-sent i { font-size: 15px; }
         .lead-detail-page .draft-status.is-pending { color: #f59e0b; background: rgba(245, 158, 11, .14); }
         .lead-detail-page .draft-status.is-changes { color: #fb923c; background: rgba(251, 146, 60, .15); }
         .lead-detail-page .draft-item.is-highlighted { box-shadow: 0 0 0 2px #fb923c; border-radius: 12px; transition: box-shadow .3s ease; }

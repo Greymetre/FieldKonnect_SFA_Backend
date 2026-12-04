@@ -11,6 +11,7 @@ use DataTables;
 use Auth;
 
 use App\Models\Lead;
+use App\Models\LeadLog;
 use App\Models\LeadNote;
 use App\Services\LeadDraftService;
 
@@ -146,6 +147,38 @@ class LeadNotesController extends Controller
      * @param  \App\Models\Lead  $lead
      * @return \Illuminate\Http\Response
      */
+    /**
+     * Mark an approved email / LinkedIn draft as sent (or undo it). A sent draft
+     * leaves the "Drafts approved" list on the agent's Lead Dashboard.
+     */
+    public function markSent(Request $request, LeadNote $leadNote)
+    {
+        abort_unless(in_array($leadNote->type, [LeadNote::TYPE_EMAIL, LeadNote::TYPE_LINKEDIN], true), Response::HTTP_NOT_FOUND);
+        abort_unless($leadNote->canBeMarkedSentBy(Auth::user()), Response::HTTP_FORBIDDEN, 'Only an approved draft can be marked as sent, by its writer or an approver.');
+
+        $undo = $request->boolean('undo');
+        $label = $leadNote->type === LeadNote::TYPE_LINKEDIN ? 'LinkedIn draft' : 'Email draft';
+        if ($undo !== ! $leadNote->sent_at) {
+            $leadNote->update($undo ? ['sent_at' => null, 'sent_by' => null] : ['sent_at' => now(), 'sent_by' => Auth::id()]);
+            if ($leadNote->lead_id) {
+                LeadLog::create([
+                    'lead_id' => $leadNote->lead_id,
+                    'message' => $label.($leadNote->contact ? ' for '.$leadNote->contact->name : '')
+                        .($undo ? ' marked as not sent' : ' marked as sent').' by '.Auth::user()->name,
+                    'created_by' => Auth::id(),
+                ]);
+            }
+        }
+        $message = $undo ? $label.' marked as not sent.' : $label.' marked as sent.';
+
+        if ($request->expectsJson()) {
+            return response()->json(['success' => true, 'message' => $message, 'sent' => ! $undo]);
+        }
+        $request->session()->flash('message_success', $message);
+
+        return redirect()->back()->with('lead_tab', $leadNote->type === LeadNote::TYPE_LINKEDIN ? 'linkedin-drafts' : 'email-drafts');
+    }
+
     public function destroy(Request $request, LeadNote $leadNote)
     {
         $type = $leadNote->type;

@@ -27,12 +27,15 @@ class LeadNote extends Model
         'rejected_at',
         'rejected_by',
         'rejection_reason',
+        'sent_at',
+        'sent_by',
     ];
 
     protected $casts = [
         'approved_at' => 'datetime',
         'changes_requested_at' => 'datetime',
         'rejected_at' => 'datetime',
+        'sent_at' => 'datetime',
     ];
 
     protected $attributes = [
@@ -57,6 +60,23 @@ class LeadNote extends Model
 
     public function approvedby(){
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function sentby(){
+        return $this->belongsTo(User::class, 'sent_by');
+    }
+
+    /** The agent marked this approved draft as sent to the contact. */
+    public function isSent(): bool
+    {
+        return $this->isApproved() && $this->sent_at !== null;
+    }
+
+    /** The draft's writer or an approver may mark an approved draft as sent. */
+    public function canBeMarkedSentBy(?User $user): bool
+    {
+        return $user && $this->isApproved()
+            && ((int) $this->created_by === (int) $user->id || $this->canBeApprovedBy($user));
     }
 
     public function isApproved(): bool

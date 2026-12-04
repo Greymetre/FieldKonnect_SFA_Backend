@@ -52,6 +52,9 @@
             <div class="draft-main">
                 <div class="draft-text-view" id="draft-text-{{ $draft->id }}">{{ $draft->note }}</div>
                 <div class="draft-meta">
+                    @if($draft->isSent())
+                    <span class="draft-status is-sent" title="Marked as sent by {{ $draft->sentby->name ?? '-' }} on {{ $draft->sent_at->format('d M Y, h:i A') }}"><i class="material-icons">done_all</i> Sent</span>
+                    @endif
                     @if($draft->isApproved())
                     <span class="draft-status is-approved" title="Approved by {{ $draft->approvedby->name ?? '-' }} on {{ $draft->approved_at->format('d M Y, h:i A') }}"><i class="material-icons">verified</i> Approved</span>
                     @elseif($draft->isRejected())
@@ -70,6 +73,9 @@
                     @endif
                     @if($draft->isApproved())
                     · approved by {{ $draft->approvedby->name ?? '-' }}
+                    @if($draft->isSent())
+                    · sent {{ $draft->sent_at->format('d M Y, h:i A') }}
+                    @endif
                     @elseif($draft->isRejected())
                     · rejected by {{ $draft->rejectedby->name ?? '-' }}
                     @endif
@@ -107,6 +113,18 @@
                 <button type="button" class="draft-send-btn draft-email-btn" data-draft-target="#draft-text-{{ $draft->id }}" data-contact-email="{{ trim($draft->contact->email ?? '') }}" title="Send this email">
                     <i class="material-icons">send</i> Send email
                 </button>
+                @endif
+                @if($draft->canBeMarkedSentBy(auth()->user()))
+                <form action="{{ route('lead-notes.sent', $draft->id) }}" method="POST" class="d-inline-flex m-0"
+                    onsubmit="return confirm('{{ $draft->isSent() ? 'Mark this draft as not sent?' : 'Mark this draft as sent?' }}')">
+                    @csrf
+                    @if($draft->isSent())
+                    <input type="hidden" name="undo" value="1">
+                    <button type="submit" class="contact-icon-btn contact-icon-muted" title="Undo: mark as not sent" data-toggle="tooltip"><i class="material-icons">remove_done</i></button>
+                    @else
+                    <button type="submit" class="draft-mark-sent" title="Mark this draft as sent"><i class="material-icons">done_all</i> Mark as sent</button>
+                    @endif
+                </form>
                 @endif
                 <button type="button" class="contact-icon-btn draft-copy" data-copy-target="#draft-text-{{ $draft->id }}" title="Copy draft" data-toggle="tooltip"><i class="material-icons">content_copy</i></button>
                 {{-- Approved drafts are locked; only approvers may still change them. Rejected drafts can only be deleted. --}}
