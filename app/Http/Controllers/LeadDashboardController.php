@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\DB;
  */
 class LeadDashboardController extends Controller
 {
+    /** Most drafts listed in the "Drafts approved" / "Drafts with feedback" popups. */
+    private const DRAFT_POPUP_LIMIT = 100;
+
     public function index(Request $request)
     {
         abort_unless(Auth::user()->can('lead_dashboard'), Response::HTTP_FORBIDDEN, '403 Forbidden');
@@ -211,10 +214,11 @@ class LeadDashboardController extends Controller
         })->sortByDesc('leads')->values();
 
         // ---- Follow-ups: overdue + next 7 days --------------------------------
-        $followUps = (clone $tasks)->with(['lead:id,company_name', 'assignUser:id,name'])
-            ->where('status', '!=', 'completed')
-            ->where('date', '<=', now()->addDays(7)->toDateString())
-            ->orderBy('date')->orderBy('time')->limit(12)->get();
+        $followUpQuery = (clone $tasks)->where('status', '!=', 'completed')
+            ->where('date', '<=', now()->addDays(7)->toDateString());
+        $followUpTotal = (clone $followUpQuery)->count();
+        $followUps = $followUpQuery->with(['lead:id,company_name', 'assignUser:id,name'])
+            ->orderBy('date')->orderBy('time')->limit(5)->get();
 
         // ---- Action center: pending work, each tile opens the screen that lists it
         $tomorrow = now()->addDay()->toDateString();
@@ -257,7 +261,7 @@ class LeadDashboardController extends Controller
             ->whereNotNull('changes_requested_at');
         $feedbackCount = (clone $feedbackQuery)->count();
         $feedbackDrafts = $feedbackQuery->with(['lead:id,company_name,external_lead_id', 'contact:id,name', 'feedbacks.user:id,name'])
-            ->orderByDesc('changes_requested_at')->limit(8)->get()
+            ->orderByDesc('changes_requested_at')->limit(self::DRAFT_POPUP_LIMIT)->get()
             ->map(function (LeadNote $draft) {
                 $last = $draft->feedbacks->last();
                 $tab = $draft->type === LeadNote::TYPE_LINKEDIN ? 'linkedin-drafts' : 'email-drafts';
@@ -276,7 +280,7 @@ class LeadDashboardController extends Controller
             });
         if ($feedbackCount > 0) {
             $actions[] = ['icon' => 'rate_review', 'tone' => 'orange', 'label' => 'Drafts with feedback', 'hint' => 'Approver asked for changes',
-                'total' => $feedbackCount, 'url' => $feedbackCount === 1 ? ($feedbackDrafts->first()['url'] ?? '#ldbFeedback') : '#ldbFeedback'];
+                'total' => $feedbackCount, 'url' => '#', 'modal' => 'ldbFeedbackModal'];
         }
 
         // ---- The signed-in agent's approved drafts not marked as sent yet
@@ -286,7 +290,7 @@ class LeadDashboardController extends Controller
             ->whereNull('sent_at');
         $approvedCount = (clone $approvedQuery)->count();
         $approvedDrafts = $approvedQuery->with(['lead:id,company_name,external_lead_id', 'contact:id,name', 'approvedby:id,name'])
-            ->orderByDesc('approved_at')->limit(8)->get()
+            ->orderByDesc('approved_at')->limit(self::DRAFT_POPUP_LIMIT)->get()
             ->map(function (LeadNote $draft) {
                 $tab = $draft->type === LeadNote::TYPE_LINKEDIN ? 'linkedin-drafts' : 'email-drafts';
 
@@ -303,7 +307,7 @@ class LeadDashboardController extends Controller
             });
         if ($approvedCount > 0) {
             $actions[] = ['icon' => 'task_alt', 'tone' => 'good', 'label' => 'Drafts approved', 'hint' => 'Ready to send to the contact',
-                'total' => $approvedCount, 'url' => $approvedCount === 1 ? ($approvedDrafts->first()['url'] ?? '#ldbApproved') : '#ldbApproved'];
+                'total' => $approvedCount, 'url' => '#', 'modal' => 'ldbApprovedModal'];
         }
 
         // ---- Recent calls ------------------------------------------------------
@@ -315,7 +319,7 @@ class LeadDashboardController extends Controller
             'users', 'userId', 'from', 'to',
             'totalLeads', 'newLeads', 'convertedLeads', 'callsMade', 'callsConnected', 'talkSeconds',
             'openTasks', 'overdueTasks', 'pendingDrafts',
-            'trend', 'byType', 'progress', 'outcomes', 'agents', 'followUps', 'today'
+            'trend', 'byType', 'progress', 'outcomes', 'agents', 'followUps', 'followUpTotal', 'today'
         ));
     }
 
