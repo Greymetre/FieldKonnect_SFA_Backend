@@ -69,10 +69,15 @@
     .ldb-delta.is-up { color: var(--ldb-good); background: rgba(16, 185, 129, .13); }
     .ldb-delta.is-down { color: var(--ldb-bad); background: rgba(239, 68, 68, .13); }
     .ldb-kpi-sub .is-bad { color: var(--ldb-bad); }
+    .ldb-kpi-sub .is-warn { color: var(--ldb-warn); }
+    .ldb-kpi.is-clear .ldb-kpi-value { color: var(--fk-list-muted); }
+    .ldb-section-head { display: flex; align-items: center; gap: 8px; margin: 4px 2px 10px; font-size: 15px; font-weight: 700; color: var(--fk-list-heading); }
+    .ldb-section-head .material-icons { font-size: 20px; color: var(--fk-list-accent); }
+    .ldb-section-head small { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--fk-list-muted); }
 
     /* Cards */
     .ldb-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
-    .ldb-span-8 { grid-column: span 8; } .ldb-span-6 { grid-column: span 6; } .ldb-span-4 { grid-column: span 4; }
+    .ldb-span-12 { grid-column: span 12; } .ldb-span-8 { grid-column: span 8; } .ldb-span-6 { grid-column: span 6; } .ldb-span-4 { grid-column: span 4; }
     .ldb-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px 0; }
     .ldb-card-head h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14.5px; font-weight: 700; color: var(--fk-list-heading); }
     .ldb-card-head h3 .material-icons { font-size: 18px; color: var(--fk-list-accent); }
@@ -175,29 +180,12 @@
     .ldb-overdue { color: var(--ldb-bad) !important; font-weight: 700; }
     .ldb-rank { display: inline-block; width: 18px; font-size: 11px; color: var(--fk-list-muted); }
 
-    /* Action center */
-    .ldb-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
-    .ldb-action { --act: var(--ldb-blue); display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--fk-list-border); border-left: 3px solid var(--act); border-radius: 12px; background: color-mix(in srgb, var(--act) 7%, transparent); text-decoration: none !important; transition: transform .12s ease, border-color .12s ease, background .12s ease; }
-    .ldb-action:hover { transform: translateY(-2px); border-color: var(--act); background: color-mix(in srgb, var(--act) 14%, transparent); text-decoration: none !important; }
-    .ldb-action-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-    .ldb-action-icon { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9px; background: color-mix(in srgb, var(--act) 18%, transparent); color: var(--act); }
-    .ldb-action-icon .material-icons { font-size: 18px; }
-    .ldb-action-go { font-size: 16px; color: var(--fk-list-muted); opacity: 0; transition: opacity .12s ease; }
-    .ldb-action:hover .ldb-action-go { opacity: 1; color: var(--act); }
-    .ldb-action b { font-size: 24px; font-weight: 700; line-height: 1.1; color: var(--fk-list-heading); font-variant-numeric: tabular-nums; }
-    .ldb-action strong { font-size: 12.5px; font-weight: 600; color: var(--fk-list-text); }
-    .ldb-action small { font-size: 11px; color: var(--fk-list-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .ldb-action.is-clear { opacity: .6; }
-    .tone-blue-text { --act: var(--ldb-blue); } .tone-warn-text { --act: var(--ldb-warn); } .tone-bad-text { --act: var(--ldb-bad); }
-    .tone-info-text { --act: var(--ldb-info); } .tone-violet-text { --act: var(--ldb-violet); } .tone-orange-text { --act: var(--ldb-orange); }
-    .tone-muted-text { --act: #94a3b8; } .tone-good-text { --act: var(--ldb-good); }
     a.ldb-kpi { display: block; text-decoration: none !important; transition: transform .12s ease, border-color .12s ease; }
     a.ldb-kpi:hover { transform: translateY(-2px); border-color: var(--kpi-color); }
 
     .ldb-tip { position: fixed; z-index: 2000; pointer-events: none; padding: 6px 10px; border-radius: 8px; background: #0b1230; border: 1px solid var(--fk-list-border-strong); color: #e8f0ff; font-size: 12px; white-space: nowrap; box-shadow: 0 8px 20px rgba(0,0,0,.35); opacity: 0; transition: opacity .1s ease; }
 
     @media (max-width: 1399px) { .ldb-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    @media (max-width: 767px) { .ldb-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .ldb-feedback-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .ldb-feedback-top strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; color: var(--fk-list-heading); }
     .ldb-feedback-meta { display: block; margin-top: 3px; font-size: 11.5px; color: var(--fk-list-muted); }
@@ -218,7 +206,11 @@
     .ldb-modal-head h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; font-weight: 700; color: var(--fk-list-heading); }
     .ldb-modal-close { display: inline-flex; padding: 4px; border: 0; border-radius: 8px; background: transparent; color: var(--fk-list-muted); cursor: pointer; }
     .ldb-modal-close:hover { background: rgba(148, 163, 184, .15); color: var(--fk-list-heading); }
-    .ldb-modal-sub { margin: 0; padding: 0 18px 12px; font-size: 12.5px; color: var(--fk-list-muted); }
+    .ldb-modal-sub { margin: 0; font-size: 12.5px; color: var(--fk-list-muted); }
+    .ldb-modal-tabs { display: flex; gap: 6px; padding: 8px 18px 12px; }
+    .ldb-modal-tab { padding: 6px 12px; border: 1px solid var(--fk-list-border); border-radius: 999px; background: transparent; color: var(--fk-list-muted); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .ldb-modal-tab.is-active { border-color: var(--ldb-aqua); background: color-mix(in srgb, var(--ldb-aqua) 16%, transparent); color: var(--fk-list-heading); }
+    .ldb-modal-body[hidden] { display: none; }
     .ldb-modal-body { display: flex; flex-direction: column; gap: 10px; padding: 0 18px 18px; overflow-y: auto; }
     .ldb-modal-row { display: block; padding: 12px 14px; border: 1px solid var(--fk-list-border); border-left: 3px solid #fb923c; border-radius: 12px; background: rgba(251, 146, 60, .07); text-decoration: none !important; }
     a.ldb-modal-row:hover { background: rgba(251, 146, 60, .13); }
@@ -227,7 +219,7 @@
     .ldb-modal-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
     .ldb-modal-open { font-size: 12px; font-weight: 600; color: #fb923c; text-decoration: none !important; }
     .ldb-modal-row.is-approved .ldb-modal-open { color: #10b981; }
-    @media (max-width: 1199px) { .ldb-span-8, .ldb-span-6, .ldb-span-4 { grid-column: span 12; } }
+    @media (max-width: 1199px) { .ldb-span-12, .ldb-span-8, .ldb-span-6, .ldb-span-4 { grid-column: span 12; } }
     @media (max-width: 575px) { .ldb-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ldb-range { margin-left: 0; } .ldb-donut-wrap { flex-direction: column; } }
   </style>
 
@@ -279,63 +271,6 @@
       <span class="ldb-today-item"><b>{{ number_format($todayStats['tasksDue']) }}</b> tasks due</span>
     </div>
 
-    {{-- Action center + follow-ups first: what the agent has to do now --}}
-    <div class="ldb-grid">
-      {{-- Action center: pending work, every tile opens the matching screen --}}
-      <div class="ldb-panel ldb-span-8">
-        <div class="ldb-card-head"><h3><span class="material-icons">pending_actions</span>Action center</h3><small>What is pending · click a tile to open the list</small></div>
-        <div class="ldb-card-body">
-          <div class="ldb-actions">
-            @foreach($actions as $action)
-            <a class="ldb-action tone-{{ $action['tone'] }}-text {{ $action['total'] > 0 ? '' : 'is-clear' }}" href="{{ $action['url'] }}" @if(! empty($action['modal'])) data-ldb-modal="{{ $action['modal'] }}" role="button" @endif>
-              <span class="ldb-action-top">
-                <span class="ldb-action-icon"><span class="material-icons">{{ $action['icon'] }}</span></span>
-                <span class="material-icons ldb-action-go">arrow_forward</span>
-              </span>
-              <b>{{ number_format($action['total']) }}</b>
-              <strong>{{ $action['label'] }}</strong>
-              <small>{{ $action['total'] > 0 ? $action['hint'] : 'All clear' }}</small>
-            </a>
-            @endforeach
-          </div>
-        </div>
-      </div>
-
-      {{-- Follow-ups --}}
-      <div class="ldb-panel ldb-span-4">
-        <div class="ldb-card-head"><h3><span class="material-icons">event</span>Follow-ups</h3><a class="ldb-link" href="{{ url('lead-tasks?scope=all') }}">View all</a></div>
-        <div class="ldb-card-body">
-          @if($followUps->isEmpty())
-          <div class="ldb-empty">Nothing due in the next 7 days. 🎉</div>
-          @else
-          <ul class="ldb-list">
-            @foreach($followUps as $task)
-            @php
-              $late = $task->date && $task->date < $today;
-            @endphp
-            <li>
-              <div class="ldb-follow-date {{ $late ? 'is-late' : '' }}">
-                <b>{{ $task->date ? \Carbon\Carbon::parse($task->date)->format('d') : '–' }}</b>{{ $task->date ? \Carbon\Carbon::parse($task->date)->format('M') : '' }}
-              </div>
-              <div class="ldb-list-main">
-                <strong title="{{ strip_tags((string) $task->description) }}">{{ strip_tags((string) $task->description) }}</strong>
-                <span>
-                  @if($task->lead)<a href="{{ route('leads.show', $task->lead_id) }}" style="color:var(--fk-list-accent)">{{ $task->lead->company_name }}</a> · @endif
-                  {{ $task->assignUser->name ?? 'Unassigned' }}{{ $task->time ? ' · '.\Carbon\Carbon::parse($task->time)->format('h:i A') : '' }}
-                </span>
-              </div>
-              @if($late)<span class="ldb-tag is-bad">Overdue</span>@endif
-            </li>
-            @endforeach
-          </ul>
-          @if($followUpTotal > $followUps->count())
-          <a class="ldb-view-all" href="{{ url('lead-tasks?scope=all') }}">View all {{ number_format($followUpTotal) }} follow-ups &rarr;</a>
-          @endif
-          @endif
-        </div>
-      </div>
-    </div>
-
     {{-- KPI tiles --}}
     @php
       $tiles = [
@@ -362,6 +297,21 @@
           <span>{!! $tile['sub'] !!}</span>
         </div>
       </{{ $tile['url'] ? 'a' : 'div' }}>
+      @endforeach
+    </div>
+
+    {{-- Action center: the agent's to-do, each card opens its list (or popup) --}}
+    <div class="ldb-section-head"><span class="material-icons">pending_actions</span>Action center<small>What is pending · click a card to open it</small></div>
+    <div class="ldb-kpis">
+      @foreach($actions as $action)
+      <a class="ldb-panel ldb-kpi {{ $action['total'] > 0 ? '' : 'is-clear' }}" style="--kpi-color: {{ $action['color'] }}" href="{{ $action['url'] }}" @if(! empty($action['modal'])) data-ldb-modal="{{ $action['modal'] }}" role="button" @endif>
+        <div class="ldb-kpi-top">
+          <span class="ldb-kpi-icon"><span class="material-icons">{{ $action['icon'] }}</span></span>
+          <span class="ldb-kpi-label">{{ $action['label'] }}</span>
+        </div>
+        <div class="ldb-kpi-value" @if(! empty($action['modal'])) data-ldb-total @endif>{{ number_format($action['total']) }}</div>
+        <div class="ldb-kpi-sub"><span>{!! $action['sub'] !!}</span></div>
+      </a>
       @endforeach
     </div>
 
@@ -513,7 +463,7 @@
       </div>
 
       {{-- Team performance --}}
-      <div class="ldb-panel ldb-span-8">
+      <div class="ldb-panel ldb-span-12">
         <div class="ldb-card-head"><h3><span class="material-icons">groups</span>Team performance</h3><small>Calls &amp; connects for {{ $rangeLabel }}</small></div>
         <div class="ldb-card-body" style="overflow-x:auto">
           @if($agents->isEmpty())
@@ -552,7 +502,7 @@
       </div>
 
       {{-- Recent calls --}}
-      <div class="ldb-panel ldb-span-4">
+      <div class="ldb-panel ldb-span-6">
         <div class="ldb-card-head"><h3><span class="material-icons">history</span>Recent calls</h3><a class="ldb-link" href="{{ route('call-management.index') }}">View all</a></div>
         <div class="ldb-card-body">
           @if($recentCalls->isEmpty())
@@ -582,21 +532,59 @@
           @endif
         </div>
       </div>
+
+      {{-- Follow-ups --}}
+      <div class="ldb-panel ldb-span-6">
+        <div class="ldb-card-head"><h3><span class="material-icons">event</span>Follow-ups</h3><a class="ldb-link" href="{{ url('lead-tasks?scope=all') }}">View all</a></div>
+        <div class="ldb-card-body">
+          @if($followUps->isEmpty())
+          <div class="ldb-empty">Nothing due in the next 7 days. 🎉</div>
+          @else
+          <ul class="ldb-list">
+            @foreach($followUps as $task)
+            @php
+              $late = $task->date && $task->date < $today;
+            @endphp
+            <li>
+              <div class="ldb-follow-date {{ $late ? 'is-late' : '' }}">
+                <b>{{ $task->date ? \Carbon\Carbon::parse($task->date)->format('d') : '–' }}</b>{{ $task->date ? \Carbon\Carbon::parse($task->date)->format('M') : '' }}
+              </div>
+              <div class="ldb-list-main">
+                <strong title="{{ strip_tags((string) $task->description) }}">{{ strip_tags((string) $task->description) }}</strong>
+                <span>
+                  @if($task->lead)<a href="{{ route('leads.show', $task->lead_id) }}" style="color:var(--fk-list-accent)">{{ $task->lead->company_name }}</a> · @endif
+                  {{ $task->assignUser->name ?? 'Unassigned' }}{{ $task->time ? ' · '.\Carbon\Carbon::parse($task->time)->format('h:i A') : '' }}
+                </span>
+              </div>
+              @if($late)<span class="ldb-tag is-bad">Overdue</span>@endif
+            </li>
+            @endforeach
+          </ul>
+          @if($followUpTotal > $followUps->count())
+          <a class="ldb-view-all" href="{{ url('lead-tasks?scope=all') }}">View all {{ number_format($followUpTotal) }} follow-ups &rarr;</a>
+          @endif
+          @endif
+        </div>
+      </div>
     </div>
   </section>
 
   <div class="ldb-tip" id="ldbTip"></div>
 
-  {{-- Popups opened from the Action center tiles --}}
-  @if($approvedCount > 0)
-  <div class="ldb-modal" id="ldbApprovedModal" hidden>
-    <div class="ldb-modal-box" role="dialog" aria-modal="true" aria-labelledby="ldbApprovedTitle">
+  {{-- "Drafts approved" card popup: the agent's approved drafts (to send) and drafts sent back with feedback --}}
+  <div class="ldb-modal" id="ldbDraftsModal" hidden>
+    <div class="ldb-modal-box" role="dialog" aria-modal="true" aria-labelledby="ldbDraftsTitle">
       <div class="ldb-modal-head">
-        <h3 id="ldbApprovedTitle"><span class="material-icons" style="color:#10b981">task_alt</span>Drafts approved (<span data-ldb-count>{{ number_format($approvedCount) }}</span>)</h3>
+        <h3 id="ldbDraftsTitle"><span class="material-icons" style="color:var(--ldb-aqua)">mark_email_read</span>Your drafts</h3>
         <button type="button" class="ldb-modal-close" data-ldb-close aria-label="Close"><span class="material-icons">close</span></button>
       </div>
-      <p class="ldb-modal-sub">Send each draft to the contact, then mark it as sent.</p>
-      <div class="ldb-modal-body">
+      <div class="ldb-modal-tabs">
+        <button type="button" class="ldb-modal-tab is-active" data-ldb-tab="approved">Approved · to send (<span data-ldb-count>{{ number_format($approvedCount) }}</span>)</button>
+        <button type="button" class="ldb-modal-tab" data-ldb-tab="feedback">Need changes ({{ number_format($feedbackCount) }})</button>
+      </div>
+
+      <div class="ldb-modal-body" data-ldb-pane="approved">
+        <p class="ldb-modal-sub">Send each draft to the contact, then mark it as sent.</p>
         @foreach($approvedDrafts as $item)
         <div class="ldb-modal-row is-approved">
           <a class="ldb-modal-main" href="{{ $item['url'] ?? '#' }}">
@@ -612,25 +600,15 @@
           </span>
         </div>
         @endforeach
-        <div class="ldb-empty" data-ldb-empty hidden>All approved drafts are sent. 🎉</div>
+        <div class="ldb-empty" data-ldb-empty @if($approvedDrafts->isNotEmpty()) hidden @endif>No approved drafts waiting to be sent. 🎉</div>
         @if($approvedCount > $approvedDrafts->count())
         <p class="ldb-feedback-meta">Showing the latest {{ $approvedDrafts->count() }} of {{ $approvedCount }}.</p>
         @endif
       </div>
-    </div>
-  </div>
-  @endif
 
-  @if($feedbackCount > 0)
-  <div class="ldb-modal" id="ldbFeedbackModal" hidden>
-    <div class="ldb-modal-box" role="dialog" aria-modal="true" aria-labelledby="ldbFeedbackTitle">
-      <div class="ldb-modal-head">
-        <h3 id="ldbFeedbackTitle"><span class="material-icons" style="color:#fb923c">rate_review</span>Drafts with feedback ({{ number_format($feedbackCount) }})</h3>
-        <button type="button" class="ldb-modal-close" data-ldb-close aria-label="Close"><span class="material-icons">close</span></button>
-      </div>
-      <p class="ldb-modal-sub">The approver asked for changes — edit the draft and save to send it back.</p>
-      <div class="ldb-modal-body">
-        @foreach($feedbackDrafts as $item)
+      <div class="ldb-modal-body" data-ldb-pane="feedback" hidden>
+        <p class="ldb-modal-sub">The approver asked for changes — edit the draft and save to send it back.</p>
+        @forelse($feedbackDrafts as $item)
         <a class="ldb-modal-row" href="{{ $item['url'] ?? '#' }}">
           <span class="ldb-feedback-top">
             <strong>{{ $item['company'] }}{{ $item['lead_code'] ? ' · '.$item['lead_code'] : '' }}</strong>
@@ -640,14 +618,15 @@
           <span class="ldb-feedback-text">{{ $item['feedback'] }}</span>
           <span class="ldb-modal-open">Open draft &rarr;</span>
         </a>
-        @endforeach
+        @empty
+        <div class="ldb-empty">No drafts need changes.</div>
+        @endforelse
         @if($feedbackCount > $feedbackDrafts->count())
         <p class="ldb-feedback-meta">Showing the latest {{ $feedbackDrafts->count() }} of {{ $feedbackCount }}.</p>
         @endif
       </div>
     </div>
   </div>
-  @endif
 
   <script>
     (function () {
@@ -696,6 +675,13 @@
         });
       });
       document.addEventListener('keydown', function (event) { if (event.key === 'Escape') { closeModal(); } });
+      document.querySelectorAll('[data-ldb-tab]').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var modal = tab.closest('.ldb-modal');
+          modal.querySelectorAll('[data-ldb-tab]').forEach(function (t) { t.classList.toggle('is-active', t === tab); });
+          modal.querySelectorAll('[data-ldb-pane]').forEach(function (pane) { pane.hidden = pane.getAttribute('data-ldb-pane') !== tab.getAttribute('data-ldb-tab'); });
+        });
+      });
 
       // Mark an approved draft as sent without leaving the popup
       var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content;
@@ -710,11 +696,11 @@
             if (!response.ok) { throw new Error(); }
             var modal = button.closest('.ldb-modal');
             button.closest('.ldb-modal-row').remove();
-            var tile = document.querySelector('[data-ldb-modal="' + modal.id + '"] b');
+            var tile = document.querySelector('[data-ldb-modal="' + modal.id + '"] [data-ldb-total]');
             var left = Math.max(0, parseInt((tile ? tile.textContent : '0').replace(/,/g, ''), 10) - 1);
-            if (tile) { tile.textContent = left; }
+            if (tile) { tile.textContent = left; tile.closest('.ldb-kpi').classList.toggle('is-clear', left === 0); }
             modal.querySelector('[data-ldb-count]').textContent = left;
-            if (!modal.querySelector('.ldb-modal-row')) { modal.querySelector('[data-ldb-empty]').hidden = false; }
+            if (!modal.querySelector('.ldb-modal-row.is-approved')) { modal.querySelector('[data-ldb-empty]').hidden = false; }
           }).catch(function () {
             button.disabled = false;
             alert('Could not mark the draft as sent. Please try again.');
