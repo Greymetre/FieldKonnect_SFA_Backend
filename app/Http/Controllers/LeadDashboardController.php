@@ -226,54 +226,55 @@ class LeadDashboardController extends Controller
         $callUrl = fn (array $params) => route('call-management.index').'?'.http_build_query(array_filter($params + ['user_id' => $userId]));
         $taskUrl = fn (array $params) => url('lead-tasks').'?'.http_build_query(['scope' => 'all'] + array_filter($params));
 
-        // ---- Drafts the approver sent back with feedback (the signed-in agent's own drafts)
+        // ---- Draft popup scope, like the rest of the dashboard: admins see every
+        // writer's drafts, managers their team's, agents their own; the user filter narrows it.
+        $draftWriters = fn ($query) => $query
+            ->when($teamIds !== null, fn ($q) => $q->whereIn('created_by', $teamIds))
+            ->when($userId, fn ($q) => $q->where('created_by', $userId));
+        $draftItem = fn (LeadNote $draft, string $tab) => [
+            'id' => $draft->id,
+            'type' => $draft->type === LeadNote::TYPE_LINKEDIN ? 'LinkedIn' : 'Email',
+            'company' => $draft->lead?->company_name ?: 'Lead',
+            'lead_code' => $draft->lead?->external_lead_id,
+            'contact' => $draft->contact?->name,
+            // Writer shown only when it is someone else's draft.
+            'writer' => (int) $draft->created_by !== (int) Auth::id() ? $draft->createdby?->name : null,
+            // Opens the lead on its Email / LinkedIn draft tab with this draft highlighted.
+            'url' => $draft->lead_id ? route('leads.show', $draft->lead_id).'?'.http_build_query(['tab' => $tab, 'draft' => $draft->id]) : null,
+        ];
+
+        // ---- Drafts the approver sent back with feedback
         $feedbackQuery = LeadNote::whereIn('type', [LeadNote::TYPE_EMAIL, LeadNote::TYPE_LINKEDIN])
-            ->where('created_by', Auth::id())
+            ->tap($draftWriters)
             ->whereNull('approved_at')
             ->whereNull('rejected_at')
             ->whereNotNull('changes_requested_at');
         $feedbackCount = (clone $feedbackQuery)->count();
-        $feedbackDrafts = $feedbackQuery->with(['lead:id,company_name,external_lead_id', 'contact:id,name', 'feedbacks.user:id,name'])
+        $feedbackDrafts = $feedbackQuery->with(['lead:id,company_name,external_lead_id', 'contact:id,name', 'createdby:id,name', 'feedbacks.user:id,name'])
             ->orderByDesc('changes_requested_at')->limit(self::DRAFT_POPUP_LIMIT)->get()
-            ->map(function (LeadNote $draft) {
+            ->map(function (LeadNote $draft) use ($draftItem) {
                 $last = $draft->feedbacks->last();
-                $tab = $draft->type === LeadNote::TYPE_LINKEDIN ? 'linkedin-drafts' : 'email-drafts';
 
-                return [
-                    'type' => $draft->type === LeadNote::TYPE_LINKEDIN ? 'LinkedIn' : 'Email',
-                    'company' => $draft->lead?->company_name ?: 'Lead',
-                    'lead_code' => $draft->lead?->external_lead_id,
-                    'contact' => $draft->contact?->name,
+                return $draftItem($draft, $draft->type === LeadNote::TYPE_LINKEDIN ? 'linkedin-drafts' : 'email-drafts') + [
                     'feedback' => $last?->feedback,
                     'by' => $last?->user?->name,
                     'at' => $draft->changes_requested_at?->diffForHumans(),
-                    // Opens the lead on its Email / LinkedIn draft tab with this draft highlighted.
-                    'url' => $draft->lead_id ? route('leads.show', $draft->lead_id).'?'.http_build_query(['tab' => $tab, 'draft' => $draft->id]) : null,
                 ];
             });
 
-        // ---- The signed-in agent's approved drafts not marked as sent yet
+        // ---- Approved drafts not marked as sent yet
         $approvedQuery = LeadNote::whereIn('type', [LeadNote::TYPE_EMAIL, LeadNote::TYPE_LINKEDIN])
-            ->where('created_by', Auth::id())
+            ->tap($draftWriters)
             ->whereNotNull('approved_at')
             ->whereNull('sent_at');
         $approvedCount = (clone $approvedQuery)->count();
-        $approvedDrafts = $approvedQuery->with(['lead:id,company_name,external_lead_id', 'contact:id,name', 'approvedby:id,name'])
+        $approvedDrafts = $approvedQuery->with(['lead:id,company_name,external_lead_id', 'contact:id,name', 'createdby:id,name', 'approvedby:id,name'])
             ->orderByDesc('approved_at')->limit(self::DRAFT_POPUP_LIMIT)->get()
-            ->map(function (LeadNote $draft) {
-                $tab = $draft->type === LeadNote::TYPE_LINKEDIN ? 'linkedin-drafts' : 'email-drafts';
-
-                return [
-                    'id' => $draft->id,
-                    'type' => $draft->type === LeadNote::TYPE_LINKEDIN ? 'LinkedIn' : 'Email',
-                    'company' => $draft->lead?->company_name ?: 'Lead',
-                    'lead_code' => $draft->lead?->external_lead_id,
-                    'contact' => $draft->contact?->name,
-                    'by' => $draft->approvedby?->name,
-                    'at' => $draft->approved_at?->diffForHumans(),
-                    'url' => $draft->lead_id ? route('leads.show', $draft->lead_id).'?'.http_build_query(['tab' => $tab, 'draft' => $draft->id]) : null,
-                ];
-            });
+            ->map(fn (LeadNote $draft) => $draftItem($draft, $draft->type === LeadNote::TYPE_LINKEDIN ? 'linkedin-drafts' : 'email-drafts') + [
+                'by' => $draft->approvedby?->name,
+                'at' => $draft->approved_at?->diffForHumans(),
+                'can_send' => $draft->canBeMarkedSentBy(Auth::user()),
+            ]);
 
         // ---- Action center: the agent's to-do, each card opens its list ------
         $actions = [

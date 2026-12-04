@@ -592,11 +592,13 @@
               <strong>{{ $item['company'] }}{{ $item['lead_code'] ? ' · '.$item['lead_code'] : '' }}</strong>
               <span class="ldb-tag is-good">{{ $item['type'] }}</span>
             </span>
-            <span class="ldb-feedback-meta">{{ $item['contact'] ? 'For '.$item['contact'].' · ' : '' }}Approved by {{ $item['by'] ?: 'Approver' }} · {{ $item['at'] }}</span>
+            <span class="ldb-feedback-meta">{{ $item['writer'] ? 'By '.$item['writer'].' · ' : '' }}{{ $item['contact'] ? 'For '.$item['contact'].' · ' : '' }}Approved by {{ $item['by'] ?: 'Approver' }} · {{ $item['at'] }}</span>
           </a>
           <span class="ldb-modal-actions">
             <a class="ldb-modal-open" href="{{ $item['url'] ?? '#' }}">Open draft &rarr;</a>
+            @if($item['can_send'])
             <button type="button" class="ldb-mark-sent" data-ldb-sent="{{ route('lead-notes.sent', $item['id']) }}"><span class="material-icons">done_all</span> Mark as sent</button>
+            @endif
           </span>
         </div>
         @endforeach
@@ -614,7 +616,7 @@
             <strong>{{ $item['company'] }}{{ $item['lead_code'] ? ' · '.$item['lead_code'] : '' }}</strong>
             <span class="ldb-tag is-warn">{{ $item['type'] }}</span>
           </span>
-          <span class="ldb-feedback-meta">{{ $item['contact'] ? 'For '.$item['contact'].' · ' : '' }}{{ $item['by'] ?: 'Approver' }} · {{ $item['at'] }}</span>
+          <span class="ldb-feedback-meta">{{ $item['writer'] ? 'By '.$item['writer'].' · ' : '' }}{{ $item['contact'] ? 'For '.$item['contact'].' · ' : '' }}Feedback from {{ $item['by'] ?: 'Approver' }} · {{ $item['at'] }}</span>
           <span class="ldb-feedback-text">{{ $item['feedback'] }}</span>
           <span class="ldb-modal-open">Open draft &rarr;</span>
         </a>

@@ -72,11 +72,11 @@ class LeadNote extends Model
         return $this->isApproved() && $this->sent_at !== null;
     }
 
-    /** The draft's writer or an approver may mark an approved draft as sent. */
+    /** The draft's writer, a superadmin or an approver may mark an approved draft as sent. */
     public function canBeMarkedSentBy(?User $user): bool
     {
         return $user && $this->isApproved()
-            && ((int) $this->created_by === (int) $user->id || $this->canBeApprovedBy($user));
+            && ((int) $this->created_by === (int) $user->id || $user->hasRole('superadmin') || $this->canBeApprovedBy($user));
     }
 
     public function isApproved(): bool
