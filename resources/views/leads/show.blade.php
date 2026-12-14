@@ -2455,7 +2455,7 @@ action="{{ route('lead-tasks.store') }}" class="form-horizontal taskform" id="fr
         <div class="col-md-12 form-group">
             <label for="date">Date <span style="color:red">*</span></label>
 
-            <input type="text"  name="date" id="task_date" value="{{ old('date','') }}"  class="form-control datepicker" readonly="true" placeholder="Date">
+            <input type="date"  name="date" id="task_date" value="{{ old('date','') }}"  class="form-control" placeholder="Select date">
             @if($errors->has('date'))
             <p class="help-block">
                 <strong>{{ $errors->first('date') }}</strong>
@@ -2738,7 +2738,7 @@ action="{{ route('lead-opportunities.store') }}" class="form-horizontal taskform
     <div class="col-md-12 form-group">
         <label for="estimated_close_date">Estimated Close Date <span style="color:red">*</span></label>
 
-        <input type="text"  name="estimated_close_date" id="estimated_close_date" value="{{ old('estimated_close_date','') }}"  class="form-control datepicker" readonly="true" placeholder="Date">
+        <input type="date"  name="estimated_close_date" id="estimated_close_date" value="{{ old('estimated_close_date','') }}"  class="form-control" placeholder="Select date">
         @if($errors->has('estimated_close_date'))
         <p class="help-block">
             <strong>{{ $errors->first('estimated_close_date') }}</strong>
