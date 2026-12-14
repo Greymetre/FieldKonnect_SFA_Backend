@@ -158,6 +158,15 @@ Route::get('/fieldkonnect-support', function () {
     return view('public.fieldkonnect-support');
 })->name('fieldkonnect.support');
 
+// Public call recording links (no login). Only valid with the signature the
+// app adds when generating the link, e.g. in the call history Excel export.
+Route::middleware('signed:relative')->group(function () {
+    Route::get('call-recordings/customer/{callLog}', [\App\Http\Controllers\PublicCallRecordingController::class, 'customer'])
+        ->name('public.call-recording.customer');
+    Route::get('call-recordings/client/{clientCallLog}', [\App\Http\Controllers\PublicCallRecordingController::class, 'client'])
+        ->name('public.call-recording.client');
+});
+
 Route::middleware('auth')->group(function () {
     Route::get('web-notifications/all', [WebNotificationController::class, 'page'])
         ->name('web-notifications.page');

@@ -4,13 +4,18 @@ namespace App\Exports;
 
 use App\Models\CallManagementEntry;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\URL;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Events\AfterSheet;
 
-class CustomerCallHistoryExport implements FromCollection, WithHeadings, WithMapping, ShouldAutoSize
+class CustomerCallHistoryExport implements FromCollection, WithHeadings, WithMapping, ShouldAutoSize, WithEvents
 {
+    private const RECORDING_COLUMN = 'Z';
+
     public function __construct(private Collection $callLogs, private string $historyType = CallManagementEntry::TYPE_CUSTOMER_CALLING)
     {
     }
@@ -28,7 +33,7 @@ class CustomerCallHistoryExport implements FromCollection, WithHeadings, WithMap
             'Address', 'Pincode', 'City', 'District', 'State',
             'Point Column 1', 'Point Column 2', 'Point Column 3',
             'Point Column 4', 'Status', 'Direction', 'Agent', 'Date & Time',
-            'Duration', 'Call Status', 'Agent Status', 'Notes',
+            'Duration', 'Call Status', 'Agent Status', 'Notes', 'Call Recording',
         ];
     }
 
@@ -70,6 +75,41 @@ class CustomerCallHistoryExport implements FromCollection, WithHeadings, WithMap
             $callStatus,
             optional($callLog->feedbackStatus)->display_name ?: optional($callLog->feedbackStatus)->status_name,
             $callLog->remark,
+            $this->recordingUrl($callLog, $isClient),
         ];
+    }
+
+    public function registerEvents(): array
+    {
+        return [
+            AfterSheet::class => function (AfterSheet $event) {
+                $sheet = $event->sheet->getDelegate();
+                $lastRow = $sheet->getHighestRow();
+
+                for ($row = 2; $row <= $lastRow; $row++) {
+                    $cell = $sheet->getCell(self::RECORDING_COLUMN.$row);
+                    $url = (string) $cell->getValue();
+
+                    if (str_starts_with($url, 'http')) {
+                        $cell->getHyperlink()->setUrl($url);
+                        $sheet->getStyle(self::RECORDING_COLUMN.$row)->getFont()->setUnderline(true)->getColor()->setRGB('0563C1');
+                    }
+                }
+            },
+        ];
+    }
+
+    private function recordingUrl($callLog, bool $isClient): string
+    {
+        if (empty($callLog->recording_url)) {
+            return 'Not available';
+        }
+
+        // Signed, login-free link: playable in any browser by anyone who has it.
+        $path = $isClient
+            ? URL::signedRoute('public.call-recording.client', ['clientCallLog' => $callLog], null, false)
+            : URL::signedRoute('public.call-recording.customer', ['callLog' => $callLog], null, false);
+
+        return url($path);
     }
 }
