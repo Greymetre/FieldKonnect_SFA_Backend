@@ -85,6 +85,8 @@ class LeadFlowController extends Controller
         $tasks = LeadTask::with(['assignUser:id,name', 'createdby:id,name'])->where('lead_id', $lead->id)
             ->orderByRaw("status = 'completed'")->orderBy('date')->orderBy('time')->get();
         $tasks->each(fn (LeadTask $task) => $task->markSeenBy($user->id));
+        // Same rule as api/changeTaskStatus: assignee, creator or their reporting manager.
+        $changeableTaskIds = LeadTask::query()->visibleTo($user)->whereIn('id', $tasks->pluck('id'))->pluck('id')->all();
         $tasks = $tasks->map(fn (LeadTask $task) => [
             'id' => $task->id,
             'description' => strip_tags((string) $task->description),
@@ -101,7 +103,7 @@ class LeadFlowController extends Controller
             'opened_at' => $task->opened_at?->format('d M, h:i A'),
             'completed_at' => $task->completed_at?->format('d M, h:i A'),
             'remark' => $task->remark,
-            'can_change_status' => in_array((int) $user->id, [(int) $task->assigned_to, (int) $task->created_by], true) || $this->isAdmin($user),
+            'can_change_status' => $this->isAdmin($user) || in_array($task->id, $changeableTaskIds),
         ]);
 
         $drafts = LeadNote::with(['createdby:id,name', 'approver:id,name', 'approvedBy:id,name', 'rejectedby:id,name', 'contact:id,name,title', 'feedbacks.user:id,name'])

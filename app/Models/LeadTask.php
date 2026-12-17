@@ -67,6 +67,26 @@ class LeadTask extends Model
         return $this->kind === self::KIND_FOLLOW_UP;
     }
 
+    /**
+     * Tasks a user may see (same rule as CRM > Lead Management > Tasks).
+     *  - "mine": only tasks assigned to them.
+     *  - "all": everything for superadmin, else their team's tasks (users
+     *    reporting to them, at any level) plus tasks they created.
+     */
+    public function scopeVisibleTo($query, User $user, string $scope = 'all')
+    {
+        if ($scope === 'mine') {
+            return $query->where('lead_tasks.assigned_to', $user->id);
+        }
+        if ($user->hasRole('superadmin')) {
+            return $query;
+        }
+
+        return $query->where(fn ($q) => $q->whereIn('lead_tasks.assigned_to', getUsersReportingToAuth($user->id))
+            ->orWhere('lead_tasks.assigned_to', $user->id)
+            ->orWhere('lead_tasks.created_by', $user->id));
+    }
+
     /** May this user close a task so that no more follow-ups are created? */
     public static function canClose(?User $user): bool
     {

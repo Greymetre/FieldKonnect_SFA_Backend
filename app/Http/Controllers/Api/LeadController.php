@@ -1298,11 +1298,10 @@ class LeadController extends Controller
         $task_id = $request->task_id;
         $lead_task = LeadTask::find($task_id);
         if ($lead_task) {
-            // Only the assignee, the creator or an admin may change a task's status.
+            // The assignee, the creator, their reporting managers or an admin, like the CRM.
             $actor = $request->user();
-            if (! in_array((int) $actor->id, [(int) $lead_task->assigned_to, (int) $lead_task->created_by], true)
-                && ! $actor->hasRole('superadmin') && ! $actor->hasRole('Admin')) {
-                return response()->json(['status' => 'error', 'message' => 'Only the assignee or creator can change this task.'], 403);
+            if (! $actor->hasRole('Admin') && ! LeadTask::query()->visibleTo($actor)->whereKey($lead_task->id)->exists()) {
+                return response()->json(['status' => 'error', 'message' => 'Only the assignee, the creator or their manager can change this task.'], 403);
             }
             $lead_task->applyStatus($request->status, $request->remark ?? null, $request->user());
             return response()->json(['status' => 'success', 'message' => 'Task status updated successfully.']);
