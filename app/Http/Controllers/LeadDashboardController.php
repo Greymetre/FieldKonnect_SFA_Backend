@@ -25,6 +25,12 @@ class LeadDashboardController extends Controller
 
     public function index(Request $request)
     {
+        return view('lead-dashboard.index', $this->dashboardData($request));
+    }
+
+    /** Everything on the dashboard; shared with the mobile app (Api\LeadDashboardController). */
+    protected function dashboardData(Request $request): array
+    {
         abort_unless(Auth::user()->can('lead_dashboard'), Response::HTTP_FORBIDDEN, '403 Forbidden');
 
         $isAdmin = Auth::user()->hasRole('superadmin') || Auth::user()->hasRole('Admin');
@@ -233,6 +239,7 @@ class LeadDashboardController extends Controller
             ->when($userId, fn ($q) => $q->where('created_by', $userId));
         $draftItem = fn (LeadNote $draft, string $tab) => [
             'id' => $draft->id,
+            'lead_id' => $draft->lead_id,
             'type' => $draft->type === LeadNote::TYPE_LINKEDIN ? 'LinkedIn' : 'Email',
             'company' => $draft->lead?->company_name ?: 'Lead',
             'lead_code' => $draft->lead?->external_lead_id,
@@ -278,24 +285,24 @@ class LeadDashboardController extends Controller
 
         // ---- Action center: the agent's to-do, each card opens its list ------
         $actions = [
-            ['icon' => 'today', 'color' => 'var(--ldb-info)', 'label' => 'Tasks due today',
+            ['icon' => 'today', 'color' => 'var(--ldb-info)', 'label' => 'Tasks due today', 'key' => 'due_today',
                 'total' => $todayStats['tasksDue'], 'sub' => 'Follow-ups planned today',
                 'url' => $taskUrl(['start_date' => $today, 'end_date' => $today])],
-            ['icon' => 'event_note', 'color' => 'var(--ldb-violet)', 'label' => 'Upcoming tasks',
+            ['icon' => 'event_note', 'color' => 'var(--ldb-violet)', 'label' => 'Upcoming tasks', 'key' => 'upcoming',
                 'total' => (clone $tasks)->where('status', '!=', 'completed')->whereBetween('date', [$tomorrow, $weekAhead])->count(),
                 'sub' => 'Due in the next 7 days', 'url' => $taskUrl(['start_date' => $tomorrow, 'end_date' => $weekAhead])],
-            ['icon' => 'call', 'color' => 'var(--ldb-good)', 'label' => 'Connected today',
+            ['icon' => 'call', 'color' => 'var(--ldb-good)', 'label' => 'Connected today', 'key' => 'connected_today',
                 'total' => $todayStats['connected'], 'sub' => 'Answered calls today',
                 'url' => $callUrl(['call_status' => 'connected', 'start_date' => $today, 'end_date' => $today])],
             // Popup with the agent's approved drafts (to send) and drafts sent back with feedback.
-            ['icon' => 'mark_email_read', 'color' => 'var(--ldb-aqua)', 'label' => 'Drafts approved',
+            ['icon' => 'mark_email_read', 'color' => 'var(--ldb-aqua)', 'label' => 'Drafts approved', 'key' => 'drafts',
                 'total' => $approvedCount,
                 'sub' => $feedbackCount > 0 ? '<b class="is-warn">'.number_format($feedbackCount).'</b> need changes' : 'Ready to send',
                 'url' => '#', 'modal' => 'ldbDraftsModal'],
-            ['icon' => 'running_with_errors', 'color' => 'var(--ldb-bad)', 'label' => 'Overdue tasks',
+            ['icon' => 'running_with_errors', 'color' => 'var(--ldb-bad)', 'label' => 'Overdue tasks', 'key' => 'overdue',
                 'total' => $overdueTasks, 'sub' => 'Past due, not completed',
                 'url' => $taskUrl(['status' => 'overdue'])],
-            ['icon' => 'edit_note', 'color' => 'var(--ldb-orange)', 'label' => 'Calls without remark',
+            ['icon' => 'edit_note', 'color' => 'var(--ldb-orange)', 'label' => 'Calls without remark', 'key' => 'no_remark',
                 'total' => (clone $callsInRange)->whereNull('feedback_status_id')->count(),
                 'sub' => 'Outcome not saved · '.$from->format('d M').' – '.$to->format('d M'),
                 'url' => $callUrl(['call_status' => 'no_remark', 'start_date' => $from->toDateString(), 'end_date' => $to->toDateString()])],
@@ -305,13 +312,13 @@ class LeadDashboardController extends Controller
         $recentCalls = (clone $calls)->with(['user:id,name', 'lead:id,company_name', 'contact:id,name', 'feedbackStatus:id,display_name,status_name,module'])
             ->orderByDesc('started_at')->limit(5)->get();
 
-        return view('lead-dashboard.index', compact(
+        return compact(
             'previous', 'todayStats', 'funnel', 'actions', 'feedbackCount', 'feedbackDrafts', 'approvedCount', 'approvedDrafts', 'recentCalls', 'outcomeTones',
             'users', 'userId', 'from', 'to',
             'totalLeads', 'newLeads', 'convertedLeads', 'callsMade', 'callsConnected', 'talkSeconds',
             'openTasks', 'overdueTasks', 'pendingDrafts',
             'trend', 'byType', 'progress', 'outcomes', 'agents', 'followUps', 'followUpTotal', 'today'
-        ));
+        );
     }
 
     private function date($value): ?Carbon

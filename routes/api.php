@@ -7,7 +7,9 @@ use App\Http\Controllers\Api\AddressController;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\BeatController;
 use App\Http\Controllers\Api\CallLogController;
+use App\Http\Controllers\Api\LeadDashboardController;
 use App\Http\Controllers\Api\LeadTaskController;
+use App\Http\Controllers\LeadNotesController;
 use App\Http\Controllers\Api\CheckinController;
 use App\Http\Controllers\Api\ComplaintController;
 use App\Http\Controllers\Api\CouponController;
@@ -133,6 +135,8 @@ Route::get('lead-files/{media}/view', [LeadFlowController::class, 'viewFile'])
 Route::middleware('auth:users')->group(function () {
     // Mobile lead flow (same as CRM lead page): contacts + calling, history, tasks, drafts, files.
     Route::get('lead-flow', [LeadFlowController::class, 'show']);
+    Route::get('lead-dashboard', [LeadDashboardController::class, 'show']);
+    Route::post('lead-drafts/{leadNote}/sent', [LeadNotesController::class, 'markSent']);
     Route::get('lead-task-list', [LeadTaskController::class, 'index']);
     Route::get('lead-call-options', [LeadFlowController::class, 'callOptions']);
     Route::get('draft-approvers', [LeadFlowController::class, 'draftApprovers']);

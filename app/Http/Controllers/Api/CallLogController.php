@@ -349,6 +349,10 @@ class CallLogController extends Controller
         if ($userIds !== null) {
             $query->whereIn('user_id', $userIds);
         }
+        // One agent, within the calls visible above.
+        if ($request->filled('user_id')) {
+            $query->where('user_id', (int) $request->user_id);
+        }
 
         if ($period === 'today') {
             $query->whereDate('started_at', today());
@@ -391,6 +395,8 @@ class CallLogController extends Controller
             $listQuery->whereNotNull('connected_at');
         } elseif ($request->input('status') === 'not_connected') {
             $listQuery->whereNull('connected_at');
+        } elseif ($request->input('status') === 'no_remark') {
+            $listQuery->whereNull('feedback_status_id');
         }
         $attempts = (clone $summaryQuery)->count();
         $connected = (clone $summaryQuery)->whereNotNull('connected_at')->count();

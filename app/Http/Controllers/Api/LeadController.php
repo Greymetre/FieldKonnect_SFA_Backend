@@ -259,6 +259,8 @@ class LeadController extends Controller
             'source' => $source,
             'users' => $users,
             'designations' => $designations,
+            // Shows the Lead Dashboard button in the app (same permission as the CRM).
+            'can_view_dashboard' => $user->can('lead_dashboard'),
         ];
         return response()->json(['status' => 'success', 'message' => 'Data retrieved successfully.', 'data' => $data], 200);
     }
