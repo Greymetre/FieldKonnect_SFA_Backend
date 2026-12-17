@@ -20,6 +20,14 @@ use Throwable;
 
 class CallLogController extends Controller
 {
+    private const MOBILE_CALL_RELATIONS = [
+        'user:id,name',
+        'lead:id,company_name',
+        'lead.contacts:id,lead_id,name,phone_number',
+        'contact:id,name',
+        'feedbackStatus:id,status_name,display_name',
+    ];
+
     /**
      * Statuses offered after a lead call: the lead statuses themselves, so the
      * agent updates the lead's status while recording the call outcome.
@@ -143,7 +151,7 @@ class CallLogController extends Controller
     public function showMobileCall(Request $request, CallLog $callLog)
     {
         $this->authorizeMobileCall($request, $callLog);
-        $callLog->load(['lead:id,company_name', 'lead.contacts:id,lead_id,name,phone_number', 'feedbackStatus:id,status_name,display_name']);
+        $callLog->load(self::MOBILE_CALL_RELATIONS);
 
         return response()->json(['success' => true, 'data' => $this->mobileCallItem($callLog)]);
     }
@@ -152,7 +160,7 @@ class CallLogController extends Controller
     {
         // A call log can remain after its lead/contact has been deleted.
         // Do not let an orphaned log fail the complete mobile listing.
-        $contact = $log->lead ? $log->lead->contacts->first() : null;
+        $contact = $this->contactFor($log);
         // Connected = agent and customer actually talked; the recording link is separate.
         $connected = $log->isConnected();
 
@@ -175,6 +183,7 @@ class CallLogController extends Controller
         return [
             'id' => $log->id,
             'lead_id' => $log->lead_id,
+            'agent_name' => $log->user?->name,
             'direction' => $log->direction ?: 'outbound',
             'customer_name' => $contact?->name ?: $log->lead?->company_name ?: 'Unknown customer',
             'company_name' => $log->lead?->company_name,
@@ -189,6 +198,34 @@ class CallLogController extends Controller
         ];
     }
 
+    /** The dialled contact, falling back to a number match, then the first contact (same as the web). */
+    private function contactFor(CallLog $log)
+    {
+        if ($log->contact) {
+            return $log->contact;
+        }
+        $contacts = $log->lead?->contacts ?? collect();
+        $target = substr(preg_replace('/\D+/', '', (string) $log->number), -10);
+
+        return $contacts->first(fn ($contact) => $target !== '' && substr(preg_replace('/\D+/', '', (string) $contact->phone_number), -10) === $target)
+            ?? $contacts->first();
+    }
+
+    /**
+     * Agents whose lead calls the user may see, matching the web Lead Call
+     * History: null = everyone (admins), the reporting team when the user has
+     * the web permission, otherwise only their own calls.
+     */
+    private function visibleCallUserIds(User $user): ?array
+    {
+        if ($user->hasRole('superadmin') || $user->hasRole('Admin')) {
+            return null;
+        }
+        $ids = $user->can('lead_call_history_access') ? getUsersReportingToAuth($user->id) : [];
+
+        return array_values(array_unique(array_map('intval', [$user->id, ...$ids])));
+    }
+
     /** Transcript for one lead call; checks a running job once per request. */
     public function transcript(Request $request, CallLog $callLog, CallTranscriptionService $transcription)
     {
@@ -201,6 +238,13 @@ class CallLogController extends Controller
     public function generateTranscript(Request $request, CallLog $callLog, CallTranscriptionService $transcription)
     {
         $this->authorizeMobileCall($request, $callLog);
+        $user = $request->user('users');
+        // Transcribing another agent's call needs the same permission as on the web.
+        abort_unless(
+            (int) $callLog->user_id === (int) $user->id || $user->hasRole('superadmin') || $user->can('call_management_transcribe'),
+            403,
+            'You cannot generate a transcript for this call.'
+        );
         if (empty($callLog->recording_url)) {
             return response()->json(['success' => false, 'message' => 'Recording is not available for this call.'], 422);
         }
@@ -222,7 +266,8 @@ class CallLogController extends Controller
     {
         $user = $request->user('users');
         abort_unless($callLog->lead_id && ! $callLog->call_management_entry_id, 404);
-        abort_unless((int) $callLog->user_id === (int) $user->id || $user->hasRole('superadmin'), 403, 'You cannot access this call.');
+        $userIds = $this->visibleCallUserIds($user);
+        abort_unless($userIds === null || in_array((int) $callLog->user_id, $userIds, true), 403, 'You cannot access this call.');
     }
 
     private function transcriptPayload(CallLog $callLog, CallTranscriptionService $transcription): array
@@ -296,8 +341,16 @@ class CallLogController extends Controller
 
         // "all" (no date limit) is used by the current app; older builds send today/weekly/monthly.
         $period = $request->input('period', 'weekly');
-        $query = CallLog::with(['lead:id,company_name', 'lead.contacts:id,lead_id,name,phone_number', 'feedbackStatus:id,status_name,display_name'])
-            ->where('user_id', $user->id);
+        // Lead calls only, like the web Lead Call History. Call Management calls
+        // have no lead and used to show here as "Unknown customer".
+        $query = CallLog::with(self::MOBILE_CALL_RELATIONS)
+            ->whereNotNull('lead_id')
+            ->whereNull('call_management_entry_id');
+
+        $userIds = $this->visibleCallUserIds($user);
+        if ($userIds !== null) {
+            $query->whereIn('user_id', $userIds);
+        }
 
         if ($period === 'today') {
             $query->whereDate('started_at', today());
@@ -323,6 +376,7 @@ class CallLogController extends Controller
         if ($search !== '') {
             $query->where(function ($searchQuery) use ($search) {
                 $searchQuery->where('number', 'like', "%{$search}%")
+                    ->orWhereHas('user', fn ($userQuery) => $userQuery->where('name', 'like', "%{$search}%"))
                     ->orWhereHas('lead', function ($leadQuery) use ($search) {
                         $leadQuery->where('company_name', 'like', "%{$search}%")
                             ->orWhereHas('contacts', function ($contactQuery) use ($search) {
