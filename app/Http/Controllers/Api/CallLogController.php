@@ -212,18 +212,16 @@ class CallLogController extends Controller
     }
 
     /**
-     * Agents whose lead calls the user may see, matching the web Lead Call
-     * History: null = everyone (admins), the reporting team when the user has
-     * the web permission, otherwise only their own calls.
+     * Agents whose lead calls the user may see: null = everyone (admins),
+     * otherwise their own calls plus everyone reporting to them, at any level.
      */
     private function visibleCallUserIds(User $user): ?array
     {
         if ($user->hasRole('superadmin') || $user->hasRole('Admin')) {
             return null;
         }
-        $ids = $user->can('lead_call_history_access') ? getUsersReportingToAuth($user->id) : [];
 
-        return array_values(array_unique(array_map('intval', [$user->id, ...$ids])));
+        return array_values(array_unique(array_map('intval', [$user->id, ...getUsersReportingToAuth($user->id)])));
     }
 
     /** Transcript for one lead call; checks a running job once per request. */
